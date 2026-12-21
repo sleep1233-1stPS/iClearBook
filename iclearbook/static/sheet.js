@@ -6,6 +6,7 @@
   // 디자인 파트(틀 고정) | 프린트 파트(프린트 특이사항을 앞으로) | 프레스 파트
   const COLS = [
     { f: 'source_no', label: 'No.', ro: true, w: 44 },
+    { f: 'folder', label: '작업 폴더', w: 150, part: 'f' },  // 사용자 요청: 왼쪽 끝 (오른쪽 끝은 잘 안 감)
     { f: 'work_date', label: '일자', type: 'date', w: 96, part: 'd' },
     { f: 'writer', label: '작성자', list: 'emp', w: 70, part: 'd' },
     { f: 'client_name', label: '업체(원청)', list: 'client', w: 130, part: 'd' },
@@ -27,11 +28,10 @@
     { f: 'press_done', label: '프레스 완료', type: 'date', w: 96, part: 's' },
     { f: 'press_note', label: '프레스 특이사항', w: 120, part: 's' },
     { f: 'note', label: '특이사항', w: 140, part: 's' },
-    { f: 'folder', label: '작업 폴더', w: 200, part: 's' },
     { f: 'sample', label: '샘플', type: 'flag', w: 50, part: 's' },
   ];
   const EDIT = COLS.filter(c => !c.ro).map(c => c.f);
-  const FROZEN = COLS.filter(c => c.part === 'd').length + 1;  // No. + 디자인 파트
+  const FROZEN = COLS.filter(c => c.part === 'd' || c.part === 'f').length + 1;  // No. + 작업 폴더 + 디자인 파트
   // 예전 작업일지 엑셀의 '일자'(D열)~'특이사항'(Y열) 순서. 이 모양으로 붙여넣으면 칸을 찾아 넣는다 (장부 복사본은 버림)
   const EXCEL = ['work_date', 'writer', 'client_name', 'job_name', null, 'order_qty', 'print_writer', 'work_qty', 'unit',
     'equipment', 'machine', 'profile', 'material', 'print_done', 'print_note', 'fabric', 'press_machine', 'temperature',
@@ -52,11 +52,12 @@
     root.style.overflowY = (h >= 220 && root.scrollHeight <= window.innerHeight) ? 'hidden' : '';
   }
   fit();
-  let rowDrag = false, keySeq = 0, sel = { ar: 0, ac: 1, fr: 0, fc: 1, cr: 0, cc: 1 }, editMode = false, focusValue = '', dragging = false, painted = [];
+  const C0 = COLS.findIndex(c => c.f === 'work_date');  // 처음·찾기 뒤에 갈 칸 (일자)
+  let rowDrag = false, keySeq = 0, sel = { ar: 0, ac: C0, fr: 0, fc: C0, cr: 0, cc: C0 }, editMode = false, focusValue = '', dragging = false, painted = [];
 
   // ---------- 표 그리기 ----------
   const head = table.tHead;
-  const parts = [['', 1], ['디자인 파트', 5], ['프린트 파트', 9], ['프레스 파트', 9]];
+  const parts = [['', 2], ['디자인 파트', 5], ['프린트 파트', 9], ['프레스 파트', 8]];
   // 엑셀처럼: 왼쪽 위 모서리(전체 고르기) + 열 머리(A, B, C…) + 줄 머리(1, 2, 3…)
   const letter = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + i % 26);
   const fcls = i => `fc${i}${i < FROZEN ? ' frz' : ''}${i === FROZEN - 1 ? ' frz-last' : ''}`;
@@ -314,8 +315,8 @@
     r.inputs[ci].value = value;
     r.vals[c.f] = value;
     if (!noDefaults && wasBlank && value) {  // 빈 줄에 처음 쓰면(붙여넣기 말고) 일자·작성자를 채워 둔다
-      if (c.f !== 'work_date' && !r.vals.work_date) setVal(r, 1, DATA.today);
-      if (c.f !== 'writer' && !r.vals.writer) setVal(r, 2, DATA.who);
+      if (c.f !== 'work_date' && !r.vals.work_date) setVal(r, colIdx('work_date'), DATA.today);
+      if (c.f !== 'writer' && !r.vals.writer) setVal(r, colIdx('writer'), DATA.who);
       if (c.f !== 'client_name' && !r.vals.client_name && fClient.value) setVal(r, colIdx('client_name'), fClient.value);
     }
     if (!keepFx) delete r.meta.fx[c.f];
@@ -374,7 +375,7 @@
     const lastFix = frozen ? LABELS[FROZEN - 1] : LABELS[0];
     const fixW = lastFix.getBoundingClientRect().right - wr.left - wrap.clientLeft;
     if (colMoved) {
-      if (ci <= 1 || (frozen && ci < FROZEN)) wrap.scrollLeft = 0;  // 왼쪽 끝(고정 칸)으로 오면 처음 위치로
+      if (ci <= C0 || (frozen && ci < FROZEN)) wrap.scrollLeft = 0;  // 왼쪽 끝(고정 칸)으로 오면 처음 위치로
       else {
         const left = tr.left - wr.left - wrap.clientLeft, right = left + tr.width;
         if (left < fixW) wrap.scrollLeft += left - fixW;
@@ -1143,7 +1144,7 @@
   }
   fClient.addEventListener('change', applyFilter);
   fQ.addEventListener('input', applyFilter);
-  fQ.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); go(step(-1, 1), 1); } });
+  fQ.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); go(step(-1, 1), C0); } });
 
   const help = document.getElementById('help');
   const openHelp = e => { e.preventDefault(); help.showModal(); };
@@ -1163,7 +1164,7 @@
     const base = CORNER.offsetLeft;
     let css = '';
     for (let i = 0; i < FROZEN; i++) css += `.sheet.freeze .fc${i} { left: ${LABELS[i].offsetLeft - base}px; }\n`;
-    css += `.sheet.freeze .pc0 { left: ${LABELS[0].offsetLeft - base}px; } .sheet.freeze .pc1 { left: ${LABELS[1].offsetLeft - base}px; }\n`;
+    css += `.sheet.freeze .pc0 { left: ${LABELS[0].offsetLeft - base}px; } .sheet.freeze .pc1 { left: ${LABELS[C0].offsetLeft - base}px; }\n`;
     freezeStyle.textContent = css;
   }
   applyFreeze();
@@ -1171,5 +1172,5 @@
   clientOptions();
   // 처음: 첫 빈 줄의 일자 칸
   const firstBlank = rows.findIndex(r => !r.id && isBlank(r));
-  go(firstBlank >= 0 ? firstBlank : 0, 1);
+  go(firstBlank >= 0 ? firstBlank : 0, C0);
 })();
