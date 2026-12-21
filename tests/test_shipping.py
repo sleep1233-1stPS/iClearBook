@@ -119,3 +119,12 @@ def test_launch_falls_back_to_console_off_windows():
     bat = open("run.bat", "rb").read()
     assert b"run.py --launch" in bat and b"\r\n" in bat and bat.isascii()
     assert b"run.py --launch --worklog" in open("run_worklog.bat", "rb").read()
+
+
+def test_firewall_commands_cover_block_rules():
+    from iclearbook import firewall
+    cmds = firewall.commands([r"C:\Py38\pythonw.exe"])
+    joined = [" ".join(c) for c in cmds]
+    assert any("delete rule name=all dir=in program=C:\\Py38\\pythonw.exe" in j for j in joined)
+    assert any("action=allow program=C:\\Py38\\pythonw.exe" in j for j in joined)
+    assert any("localport=5000-5019,5100-5119" in j for j in joined)

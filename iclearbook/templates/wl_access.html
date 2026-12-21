@@ -18,10 +18,17 @@
 </div>
 {% endif %}
 {% if on or wl_only %}
+{% if fw_blocked %}<div class="panel warn-panel"><p class="warn"><b>❗ 윈도우 방화벽이 이 프로그램을 막고 있어 다른 PC(직원·관리자)에서 작업일지가 열리지 않습니다.</b></p>
+  <form method="post" action="{{ url_for('wl.firewall_fix') }}"><button class="btn primary">방화벽 고치기</button>
+  <span class="muted small">관리자 권한 창이 뜨면 <b>예</b>를 누르고, 몇 초 뒤 이 화면을 새로 고치세요.</span></form></div>{% endif %}
 <div class="panel">
   <h2>직원 PC 준비</h2>
   <ol class="steps">
-    <li>처음 한 번, 이 PC에서 프로그램을 다시 켤 때 <b>Windows 방화벽 허용</b> 창이 뜨면 <b>"개인 네트워크"에 체크하고 허용</b>을 눌러 주세요.</li>
+    <li>처음 한 번, 이 PC에서 프로그램을 다시 켤 때 <b>Windows 방화벽 허용</b> 창이 뜨면 <b>"개인 네트워크"에 체크하고 허용</b>을 눌러 주세요.
+      <br><b>다른 PC에서 안 열리면</b> (로딩만 돌다 끝남):
+      <form method="post" action="{{ url_for('wl.firewall_fix') }}" class="inline"><button class="btn small">방화벽 고치기</button></form>
+      → 관리자 권한 창에서 <b>예</b>. 이 프로그램이 쓰는 파이썬의 차단 규칙을 지우고 허용 규칙을 만듭니다.
+      {% if fw == true %}<span class="ok-text">✓ 방화벽 허용 규칙을 만들었습니다.</span>{% elif fw == false %}<span class="warn">방화벽 고치기가 일부 실패했습니다. 문제 해결 탭을 봐 주세요.</span>{% endif %}</li>
     <li>직원 PC 주소: <code class="big-url">http://{{ ip or host }}:{{ port }}/work/</code>
       {% if ip %}<span class="muted small">(PC 이름으로도 됨: http://{{ host }}:{{ port }}/work/)</span>{% else %}<span class="warn small">이 PC의 네트워크 주소를 찾지 못해 PC 이름으로 적었습니다.</span>{% endif %}</li>
     <li><a class="btn" href="{{ url_for('wl.launcher', ip=ip or host) }}">직원 PC 설치 파일 내려받기 (작업일지_설치.bat)</a>

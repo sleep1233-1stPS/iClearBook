@@ -655,9 +655,23 @@ def access():
     ip = lan_ip()
     running_lan = current_app.config.get("LAN_HOST", False)
     code = connect_code(db, ip or socket.gethostname(), _port()) if current_app.config.get("WORKLOG_ONLY") else ""
-    return render_template("wl_access.html", on=get_settings(db).get("staff_access") == "1", ip=ip, code=code,
+    from . import firewall
+    fw = firewall.last_result() if os.name == "nt" else None
+    fw_blocked = firewall.blocked() if (request.args.get("fwcheck") or current_app.config.get("WORKLOG_ONLY")) else None
+    return render_template("wl_access.html", on=get_settings(db).get("staff_access") == "1", ip=ip, code=code, fw=fw, fw_blocked=fw_blocked,
                            host=socket.gethostname(), port=_port(), running_lan=running_lan,
                            employees=_employees(db), **_badge_counts(db))
+
+
+@admin.route("/firewall", methods=["POST"])
+def firewall_fix():
+    """다른 PC에서 접속이 안 될 때: 방화벽의 파이썬 차단 규칙을 지우고 허용 규칙을 만든다 (UAC 창에서 '예')."""
+    from . import firewall
+    if firewall.run_elevated():
+        flash("관리자 권한 창이 뜨면 '예'를 눌러 주세요. 몇 초 뒤 이 화면을 새로 고치면 결과가 보입니다.")
+    else:
+        flash("방화벽 고치기를 시작하지 못했습니다. 문제 해결 탭의 안내대로 손으로 해 주세요.", "error")
+    return redirect(url_for("wl.access"))
 
 
 # 직원 PC 바로가기(작업일지.bat)는 켤 때마다 서버에서 최신 실행 스크립트를 받아 실행하는 짧은 파일이다.
