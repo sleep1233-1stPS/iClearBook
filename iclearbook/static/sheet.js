@@ -214,13 +214,16 @@
   function openFolder(p) {
     p = String(p || '').trim();
     if (!isPath(p)) { say('이 칸에는 폴더 경로가 없습니다.', 'warn'); return; }
-    const ta = document.createElement('textarea');  // 안 열리면 탐색기 주소창에 붙여넣을 수 있게 복사해 둔다
-    ta.value = p; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); } catch (e) { /* 복사 못 해도 열기는 시도 */ }
-    ta.remove();
     let hex = '';
     for (let i = 0; i < p.length; i++) hex += p.charCodeAt(i).toString(16).padStart(4, '0');
-    location.href = 'iclearbook-open:' + hex;
+    // 크롬은 링크를 누르는 방식이어야 외부 프로그램 열기 창을 띄운다 (location 바꾸기는 무시될 때가 있음)
+    const a = document.createElement('a');
+    a.href = 'iclearbook-open:' + hex; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+    const ta = document.createElement('textarea');  // 안 열리면 탐색기 주소창에 붙여넣을 수 있게 복사해 둔다
+    ta.value = p; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* 복사 못 해도 괜찮음 */ }
+    ta.remove();
     say('폴더를 여는 중입니다. 안 열리면 작업일지.bat 을 새로 받아 한 번 실행하세요. 경로는 복사해 두었습니다 (탐색기 주소창에 Ctrl+V).');
   }
   // ---------- 수식·색 (칸별 또는 줄 전체) ----------
