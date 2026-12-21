@@ -150,25 +150,78 @@ def backup_on_console_close(db_path):
 WORKLOG_CONF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "worklog_server.json")
 
 
-def worklog_folder():
-    """작업일지 전용 프로그램이 쓸 폴더 (처음 한 번 물어보고 data/worklog_server.json 에 기억)."""
+def to_unc(path):
+    """네트워크 드라이브(Z: 등)는 \\\\PC\\공유 주소로 바꿔 기억한다.
+    윈도우를 다시 켜면 연결 드라이브가 한동안 '연결 안 됨'이라 폴더를 못 찾는 일이 있어서."""
+    if os.name != "nt" or len(path) < 2 or path[1] != ":":
+        return path
+    import ctypes
+    buf = ctypes.create_unicode_buffer(1024)
+    size = ctypes.c_ulong(len(buf))
+    try:
+        if ctypes.windll.mpr.WNetGetConnectionW(path[:2], buf, ctypes.byref(size)) == 0 and buf.value:
+            return buf.value.rstrip("\\") + path[2:]
+    except Exception:
+        pass
+    return path
+
+
+def pick_folder():
+    """폴더 고르기 창 (검은 창에 경로를 붙여넣기 어려울 때)."""
+    try:
+        import tkinter
+        from tkinter import filedialog
+        root = tkinter.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        folder = filedialog.askdirectory(title="작업일지를 저장할 폴더(공유 폴더)를 고르세요")
+        root.destroy()
+        return os.path.normpath(folder) if folder else ""
+    except Exception as exc:
+        print(f"  (폴더 고르기 창을 열 수 없습니다: {exc})")
+        return ""
+
+
+def worklog_folder(wait=120):
+    """작업일지 전용 프로그램이 쓸 폴더 (처음 한 번 물어보고 data/worklog_server.json 에 기억).
+    기억한 폴더가 안 보이면(윈도우를 막 켜서 공유 폴더가 아직 연결 안 됨) 먼저 기다리고, 그래도 없을 때만 묻는다."""
     import json
+    import time
     folder = ""
     try:
         with open(WORKLOG_CONF, encoding="utf-8") as f:
             folder = json.load(f).get("folder", "")
     except (OSError, ValueError):
         pass
+    if folder and not os.path.isdir(folder):
+        print(f"  작업일지 폴더가 아직 안 보입니다. 연결될 때까지 기다립니다 (최대 {wait // 60}분): {folder}")
+        end = time.time() + wait
+        while time.time() < end and not os.path.isdir(folder):
+            time.sleep(3)
     while not folder or not os.path.isdir(folder):
         if not interactive():  # 아이콘(검은 창 없음)으로 켰는데 폴더가 없음: 알리고 끝
             notify(f"작업일지 저장 폴더를 찾을 수 없습니다: {folder or '(아직 안 정함)'}\n\n"
-                   "공유 폴더가 열리는지 확인하거나, 프로그램 폴더의 run_worklog.bat 으로 켜서 폴더를 다시 정해 주세요.")
+                   "공유 폴더(서버 PC)가 켜져 있고 탐색기에서 열리는지 확인한 뒤 아이콘을 다시 누르세요.\n"
+                   "폴더를 바꾸려면 프로그램 폴더의 run_worklog.bat 으로 켜세요.")
             raise SystemExit(1)
         if folder:
-            print(f"  폴더를 찾을 수 없습니다: {folder}")
-        folder = input("  작업일지를 저장할 폴더 경로를 넣고 Enter (예: D:\\공유\\작업일지): ").strip().strip('"')
-        if folder and not os.path.isdir(folder) and input("  없는 폴더입니다. 만들까요? (y/n): ").strip().lower() == "y":
-            os.makedirs(folder, exist_ok=True)
+            print(f"\n  폴더를 찾을 수 없습니다: {folder}")
+            print("  탐색기에서 그 폴더를 한 번 열어 연결한 뒤 Enter 를 누르면 다시 확인합니다.")
+        print("  [Enter] 다시 확인   [1] 폴더 고르기 창 열기   또는 경로를 넣고 Enter")
+        print("  (이 검은 창에서는 Ctrl+V 대신 마우스 오른쪽 클릭으로 붙여넣습니다)")
+        ans = input("  > ").strip().strip('"')
+        if ans == "1" or (not ans and not folder):
+            ans = pick_folder()
+        if not ans:
+            continue
+        if not os.path.isdir(ans) and input(f"  없는 폴더입니다. 만들까요? {ans} (y/n): ").strip().lower() == "y":
+            try:
+                os.makedirs(ans, exist_ok=True)
+            except OSError as exc:
+                print(f"  만들 수 없습니다: {exc}")
+                continue
+        folder = ans
+    folder = to_unc(folder)
     os.makedirs(os.path.dirname(WORKLOG_CONF), exist_ok=True)
     with open(WORKLOG_CONF, "w", encoding="utf-8") as f:
         json.dump({"folder": folder}, f, ensure_ascii=False)
