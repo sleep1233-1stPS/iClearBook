@@ -2,12 +2,18 @@
 
 설정 > 작업일지 직원 접속을 켜 두면 사내 네트워크의 다른 PC도 접속할 수 있다. 다른 PC에서는 작업일지 화면만 열린다.
 """
-import os
+import time as _time
+
+_T0 = _time.time()  # 켜는 데 걸린 시간 기록용 (data/run.log)
+
+import os  # noqa: E402
 import socket
 import sqlite3
 import threading
 
-from iclearbook import backup, browser, create_app
+from iclearbook import backup, browser, create_app  # noqa: E402
+
+_T_IMPORT = _time.time()
 
 HOST = "127.0.0.1"
 
@@ -49,6 +55,8 @@ def already_running(kind, start, tries=20, timeout=0.5):
     import urllib.request
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     for port in range(start, start + tries):
+        if not port_busy(port):
+            continue  # 아무도 안 쓰는 번호는 물어볼 필요 없음
         try:
             with opener.open(f"http://{HOST}:{port}/work/alive", timeout=timeout if port == start else 0.5) as r:
                 if r.read().decode() == f"iclearbook {kind}":
@@ -119,11 +127,26 @@ def make_desktop_shortcut(kind):
         print(f"  [바탕화면 아이콘 만들기 실패] {exc}")
 
 
+def port_busy(port):
+    """그 번호에서 누가 기다리고 있나. 먼저 잠깐 자리를 잡아 보고(빠름), 못 잡을 때만 실제로 붙어 본다.
+    (윈도우는 빈 번호에 붙으면 거절당할 때까지 1초쯤 걸려서, 20개를 다 붙어 보면 켜는 데 한참 걸렸다)"""
+    for addr in (HOST, "0.0.0.0"):  # 127.0.0.1 로만 연 관리자, 0.0.0.0 으로 연 서버 둘 다 찾도록
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind((addr, port))
+            except OSError:
+                break
+    else:
+        return False
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:  # 끝난 연결이 잠깐 남은 경우와 구분
+        s.settimeout(2)
+        return s.connect_ex((HOST, port)) == 0
+
+
 def free_port(start=5000, tries=20):
     for port in range(start, start + tries):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            if s.connect_ex((HOST, port)) != 0:
-                return port
+        if not port_busy(port):
+            return port
     raise SystemExit("쓸 수 있는 포트를 찾지 못했습니다 (5000~5019 모두 사용 중).")
 
 
@@ -379,6 +402,7 @@ def start_tray(kind, url, db_path=None, staff_url=""):
 
 
 def serve(app, host, port):
+    print(f"  [켜는 시간] 부품 불러오기 {_T_IMPORT - _T0:.1f}초, 준비 {_time.time() - _T_IMPORT:.1f}초")
     # 자동 재시작(reloader)은 쓰지 않는다: 업데이트 중 파일이 반쯤 바뀐 상태로 다시 켜지다 꺼지는 일이 있어서.
     # 업데이트가 끝나면 selfupdate.restart_later 가 프로그램을 통째로 다시 켠다.
     app.run(host=host, port=port, threaded=True, debug=False, use_reloader=False)
@@ -422,7 +446,7 @@ if __name__ == "__main__":
     backup_on_console_close(db_path)
     # 서버 폴더의 작업일지를 켤 때 한 번, 그 뒤로는 바뀔 때마다 자동으로 가져온다
     from iclearbook import wlsync
-    threading.Thread(target=wlsync.auto_loop, args=(db_path,), daemon=True).start()
+    threading.Thread(target=wlsync.auto_loop, args=(db_path,), kwargs={"first_delay": 8}, daemon=True).start()
     from iclearbook import selfupdate
     selfupdate.check_in_background()  # 새 버전이 있으면 위 메뉴 '업데이트'에 표시
     serve(app, bind, port)

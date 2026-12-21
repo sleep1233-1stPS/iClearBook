@@ -351,11 +351,14 @@ def auto_sync_once(db):
     return n, len(real_blocked)
 
 
-def auto_loop(database, interval=AUTO_INTERVAL, stop=None):
-    """백그라운드에서 계속 돈다 (run.py 가 관리자 프로그램일 때만 띄움)."""
+def auto_loop(database, interval=AUTO_INTERVAL, stop=None, first_delay=0):
+    """백그라운드에서 계속 돈다 (run.py 가 관리자 프로그램일 때만 띄움).
+    first_delay: 켜자마자 가져오면 첫 화면이 늦게 떠서 잠깐 기다렸다 시작한다."""
     import threading
     import time
     stop = stop or threading.Event()
+    if first_delay and stop.wait(first_delay):
+        return
     last = None
     while not stop.is_set():
         conn = None
