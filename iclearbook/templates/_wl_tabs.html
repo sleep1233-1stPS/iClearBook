@@ -3,6 +3,7 @@
   <div>
     <a class="btn" href="{{ url_for('work.index') if wl_only else url_for('main.works') }}">작업 목록</a>
     <a class="btn" href="{{ url_for('work.index') }}" target="_blank" title="직원들이 보는 화면을 새 탭으로">직원 작업일지 화면 열기</a>
+    {% if wl_only %}<form method="post" action="{{ url_for('wl.quit_server') }}" class="inline"><button type="button" class="btn danger" title="서버를 끄면 직원 PC에서 작업일지를 쓸 수 없습니다" onclick="if (confirm('작업일지 서버를 끌까요? 끄면 직원 PC에서 작업일지가 열리지 않습니다.')) this.form.submit()">서버 끄기</button></form>{% endif %}
   </div>
 </div>
 <div class="tabs">

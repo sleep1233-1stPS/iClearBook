@@ -15,17 +15,18 @@
   <p class="muted small">그래도 안 되면: 📂 를 누를 때 경로가 복사되어 있으니, 탐색기 주소창에 Ctrl+V 하고 Enter.</p>
 </details>
 <details class="panel">
-  <summary>화면 위에 "새 바로가기 받기" 안내가 떠요</summary>
+  <summary>바탕화면에 작업일지 아이콘이 없어요 / "옛 버전" 안내가 떠요</summary>
   <ol class="steps">
-    <li><a class="btn" href="{{ url_for('work.launcher_stub') }}">새 바로가기 받기 (작업일지.bat)</a></li>
-    <li>받은 파일로 바탕화면의 예전 <b>작업일지.bat</b> 을 바꿔 둡니다(덮어쓰기). 다음부터는 저절로 최신으로 켜집니다.</li>
+    <li><a class="btn" href="{{ url_for('work.launcher_stub') }}">설치 파일 받기 (작업일지_설치.bat)</a></li>
+    <li>받은 파일을 다운로드 폴더에서 그대로 한 번 실행합니다. 바탕화면에 <b>작업일지</b> 아이콘이 생기고, 예전 작업일지.bat 은 저절로 지워집니다. 옮기거나 바꿀 필요 없습니다.</li>
+    <li>다음부터는 그 아이콘으로 엽니다. 실행할 때마다 서버에서 최신을 받아 오므로 다시 받을 일이 없습니다.</li>
   </ol>
 </details>
 <details class="panel">
   <summary>작업일지가 안 열려요 ("사이트에 연결할 수 없음")</summary>
   <ol class="steps">
-    <li><b>서버 PC</b>가 켜져 있고, 서버 PC의 <b>작업일지 검은 창</b>이 떠 있는지 확인합니다. 검은 창을 닫으면 아무도 작업일지를 쓸 수 없습니다.</li>
-    <li>서버 PC 주소가 바뀌었을 수 있습니다. 서버 PC의 작업일지 설정 › <b>직원 PC 연결</b> 탭에서 바로가기를 다시 받아 바꿔 주세요.</li>
+    <li><b>서버 PC</b>가 켜져 있고, 작업일지 서버가 켜져 있는지 확인합니다. 서버 PC에서 <b>iClearBook 작업일지 서버</b> 아이콘을 누르면 켜집니다(이미 켜져 있으면 설정 화면만 열림).</li>
+    <li>서버 PC 주소가 바뀌었을 수 있습니다. 서버 PC의 작업일지 설정 › <b>직원 PC 연결</b> 탭에서 설치 파일을 다시 받아 한 번 실행하면 아이콘이 새 주소로 바뀝니다.</li>
     <li>모든 직원 PC가 안 되면 서버 PC의 방화벽 문제일 수 있습니다(아래 서버 PC 항목).</li>
   </ol>
 </details>
@@ -60,7 +61,7 @@
   <summary>업데이트를 누르면 오류가 나요 (인증서·CERTIFICATE 오류 등)</summary>
   <ol class="steps">
     <li>담당자에게 받은 최신 <b>iClearBook-서버PC용.zip</b> 을 풀어, 지금 프로그램 폴더에 <b>덮어쓰기</b> 합니다. <b>data 폴더와 작업일지 저장 폴더는 그대로</b> 둡니다.</li>
-    <li>검은 창을 닫고 <b>run_worklog.bat</b> 으로 다시 켭니다. 다음부터는 업데이트 화면에서 됩니다.</li>
+    <li>위의 <b>서버 끄기</b>로 끈 뒤 바탕화면 아이콘으로 다시 켭니다. 다음부터는 업데이트 화면에서 됩니다.</li>
   </ol>
 </details>
 <details class="panel">
@@ -72,13 +73,14 @@
   <ol class="steps">
     <li>처음 켤 때 뜬 <b>Windows 방화벽</b> 창에서 허용을 안 눌렀을 수 있습니다.</li>
     <li>제어판 › Windows 방화벽 › <b>Windows 방화벽을 통해 프로그램 허용</b> › 설정 변경 → 목록의 <b>python</b>(또는 pythonw)에 <b>개인</b> 체크 → 확인.</li>
-    <li>목록에 없으면 작업일지 검은 창을 닫고 다시 켠 뒤, 방화벽 창이 뜨면 "개인 네트워크"에 체크하고 허용합니다.</li>
+    <li>목록에 없으면 서버를 끄고 다시 켠 뒤, 방화벽 창이 뜨면 "개인 네트워크"에 체크하고 허용합니다.</li>
     <li>서버 PC 주소(숫자)가 바뀌면 직원 바로가기를 다시 받아야 합니다. 공유기에서 서버 PC 주소를 고정해 두면 바뀌지 않습니다.</li>
   </ol>
 </details>
 <details class="panel">
-  <summary>프로그램이 안 켜져요 / 검은 창에 빨간 오류가 나요</summary>
-  <p><b>run_worklog.bat</b> 을 다시 실행하면 빠진 부품을 다시 설치합니다. 그래도 같으면 검은 창을 캡처해서 담당자에게 보내 주세요.</p>
+  <summary>아이콘을 눌러도 아무것도 안 떠요 / 프로그램이 안 켜져요</summary>
+  <p>프로그램 폴더의 <b>run_worklog.bat</b> 을 실행하면 검은 창에 진행 상황이 보이고 빠진 부품도 다시 설치합니다. 오류가 보이면 캡처해서 담당자에게 보내 주세요.
+    아이콘으로 켰을 때의 기록은 프로그램 폴더 <code>data\run.log</code> 에 남습니다.</p>
 </details>
 <details class="panel">
   <summary>작업일지를 예전 상태로 되돌리고 싶어요</summary>
@@ -91,6 +93,10 @@
 <details class="panel">
   <summary>업데이트를 누르면 오류가 나요</summary>
   <p>최신 <b>iClearBook-관리자PC용.zip</b> 을 풀어 프로그램 폴더에 덮어쓰기(<b>data 폴더는 그대로</b>) 하고 run.bat 으로 다시 켭니다.</p>
+</details>
+<details class="panel">
+  <summary>아이콘을 눌러도 아무것도 안 떠요</summary>
+  <p>프로그램 폴더의 <b>run.bat</b> 을 실행하면 검은 창에 진행 상황과 오류가 보입니다. 아이콘으로 켰을 때의 기록은 <code>data\run.log</code> 에 남습니다.</p>
 </details>
 <details class="panel">
   <summary>서버 작업일지가 안 들어와요</summary>

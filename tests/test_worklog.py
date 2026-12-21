@@ -219,7 +219,7 @@ def test_admin_pages_and_launcher(app, client):
     assert client.get("/works/setup/?tab=client").status_code == 200
     client.post("/works/setup/access", data={"staff_access": "1"})
     r = client.get("/works/setup/access")
-    assert "작업일지 바로가기" in r.get_data(as_text=True)
+    assert "작업일지_설치.bat" in r.get_data(as_text=True)
     r = client.get("/works/setup/access/launcher?ip=192.168.0.5")
     bat = r.data.decode("ascii")  # 바로가기는 켤 때마다 서버에서 최신 실행 스크립트를 받는다
     assert 'set "S=http://192.168.0.5:80"' in bat and "/work/launcher-run.bat" in bat and "\r\n" in bat
@@ -380,3 +380,30 @@ def test_help_page_staff_and_local(tmp_path):
 def test_help_tab_admin_shows_admin_items(client):
     html = client.get("/works/setup/help").get_data(as_text=True)
     assert "관리자 PC" in html and "서버 폴더에서 가져오기" in html
+
+
+def test_launcher_makes_desktop_icon(client):
+    """직원 PC: 받은 설치 파일을 어디서 실행하든 바탕화면에 '작업일지' 아이콘(검은 창 없이 켜짐)을 만든다."""
+    r = client.get("/work/launcher")
+    assert "%EC%9E%91%EC%97%85%EC%9D%BC%EC%A7%80_%EC%84%A4%EC%B9%98.bat" in r.headers["Content-Disposition"]
+    run = client.get("/work/launcher-run.bat").data.decode("ascii")
+    assert "/static/icons/staff.ico" in run and "start.vbs" in run and "CreateShortcut" in run
+    assert 'if "%ICB_LNK%"=="1" goto icon_done' in run  # 아이콘으로 켰을 땐 다시 만들지 않음
+    # 배치 파일 안에서 VBS 의 & 는 모두 ^& 로 (그냥 & 면 명령이 끊김)
+    for line in run.split("\r\n"):
+        if line.startswith((">", ">>")) and " echo " in line:
+            body = line.split(" echo ", 1)[1]
+            outside = body.split('"')[::2]  # 따옴표 밖 부분
+            assert all("&" not in part.replace("^&", "") for part in outside), line
+    assert client.get("/static/icons/staff.ico").status_code == 200
+
+
+def test_alive_and_server_quit(tmp_path, client):
+    assert client.get("/work/alive").data == b"iclearbook admin"
+    from iclearbook import create_app
+    app = create_app({"DATABASE": str(tmp_path / "q.db"), "TESTING": True, "WORKLOG_ONLY": True})
+    c = app.test_client()
+    assert c.get("/work/alive").data == b"iclearbook worklog"
+    assert "서버 끄기" in c.get("/works/setup/help").get_data(as_text=True)
+    assert "껐습니다" in c.post("/works/setup/quit").get_data(as_text=True)
+    assert client.post("/works/setup/quit").status_code == 404

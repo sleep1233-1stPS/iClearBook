@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}작업일지{% endblock %} · iClearBook 작업일지</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/staff.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="work-app{% block body_class %}{% endblock %}">
@@ -24,9 +25,9 @@
   {% endwith %}
   {% if request.remote_addr not in ('127.0.0.1', '::1') %}
   <div class="flash warn-flash" id="lv-banner" hidden>
-    이 PC의 작업일지 바로가기(작업일지.bat)가 옛 버전입니다.
-    <a class="btn small primary" href="{{ url_for('work.launcher_stub') }}">새 바로가기 받기</a>
-    받은 파일로 바탕화면의 작업일지.bat 을 바꾼 뒤, 그 파일로 한 번 다시 열어 주세요. 그다음부터는 저절로 최신이 됩니다.
+    이 PC의 작업일지 바로가기가 옛 버전입니다.
+    <a class="btn small primary" href="{{ url_for('work.launcher_stub') }}">설치 파일 받기</a>
+    받은 파일(다운로드 폴더)을 한 번 실행하면 바탕화면에 <b>작업일지</b> 아이콘이 새로 생깁니다. 그다음부터는 그 아이콘으로 여세요.
   </div>
   <script>
     (function () {  // 바로가기로 열면 주소에 lv=버전 이 붙는다. 기억해 두고, 옛 버전이면 위 안내를 보인다

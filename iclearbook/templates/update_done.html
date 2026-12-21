@@ -8,7 +8,7 @@
   <p>바뀐 파일 {{ res.changed|length }}개. 프로그램이 새 코드로 저절로 다시 켜집니다. 몇 초 뒤 이 화면이 새로 고쳐집니다.</p>
   {% if res.pip %}<p>새 부품도 설치했습니다.</p>{% endif %}
   {% if 'run.bat' in res.changed or 'run.py' in res.changed or 'run_worklog.bat' in res.changed %}
-  <p class="warn">실행 파일이 바뀌었습니다. 오늘 일을 마치면 검은 창을 닫고 다시 실행해 주세요.</p>{% endif %}
+  <p class="warn">실행 파일이 바뀌었습니다. 오늘 일을 마치면 프로그램을 끄고(종료·서버 끄기) 바탕화면 아이콘으로 다시 켜 주세요.</p>{% endif %}
   {% else %}
   <p>바뀐 파일이 없습니다.</p>
   {% endif %}

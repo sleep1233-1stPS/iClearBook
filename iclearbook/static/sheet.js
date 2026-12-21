@@ -134,7 +134,8 @@
   function blankTail() {
     let n = 0;
     for (let i = rows.length - 1; i >= 0 && !rows[i].id && isBlank(rows[i]); i--) n++;
-    const want = Math.max(10, Math.ceil((wrap.clientHeight || 600) / 27) - rows.filter(r => r.id || !isBlank(r)).length);
+    const screenRows = Math.ceil((wrap.clientHeight || 600) / 27);  // 첫 빈 줄이 가운데쯤 와도 아래가 빈 줄로 차게
+    const want = Math.max(10, Math.ceil(screenRows * 0.6), screenRows - rows.filter(r => r.id || !isBlank(r)).length);
     for (; n < want; n++) addRow();
     renumber();
   }
@@ -1177,4 +1178,8 @@
   // 처음: 첫 빈 줄의 일자 칸
   const firstBlank = rows.findIndex(r => !r.id && isBlank(r));
   go(firstBlank >= 0 ? firstBlank : 0, C0);
+  if (firstBlank > 0) {  // 첫 빈 줄을 화면 가운데쯤에 두어 위엔 최근 작업, 아래엔 빈 줄들이 보이게
+    const tr = rows[firstBlank].tr;
+    wrap.scrollTop = Math.max(0, tr.offsetTop - Math.round(wrap.clientHeight * 0.45));
+  }
 })();

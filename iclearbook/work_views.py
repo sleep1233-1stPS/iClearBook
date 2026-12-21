@@ -709,6 +709,38 @@ _OPENER_LINES = [
 ]
 
 
+# 작업일지 = ChrW 로 적는다 (bat 파일은 영문만 써야 한국어 윈도우에서 안 깨짐)
+_WORKLOG_NAME_VBS = 'ChrW(51089) ^& ChrW(50629) ^& ChrW(51068) ^& ChrW(51648)'
+
+_ICON_LINES = [
+    # 바탕화면에 '작업일지' 아이콘을 만든다. 아이콘은 검은 창 없이(start.vbs) 서버의 최신 실행 스크립트를 받아 연다.
+    # 받은 파일(다운로드 폴더 등)을 한 번 실행하면 바탕화면 아이콘이 생기고, 예전 바탕화면 작업일지.bat 은 지운다.
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command "$w=New-Object Net.WebClient;'
+    ' $w.DownloadFile(\'%S%/work/launcher\',\'%D%\\start.bat\');'
+    ' $w.DownloadFile(\'%S%/static/icons/staff.ico\',\'%D%\\worklog.ico\')" 2>nul',
+    'set "SV=%D%\\start.vbs"',
+    '> "%SV%" echo Set sh = CreateObject("WScript.Shell")',
+    '>> "%SV%" echo sh.Run "cmd /c set ICB_LNK=1&& call """ ^& sh.ExpandEnvironmentStrings("%%APPDATA%%") ^& "\\iClearBook\\start.bat""", 0, False',
+    'if "%ICB_LNK%"=="1" goto icon_done',
+    'set "MK=%D%\\make_icon.vbs"',
+    '> "%MK%" echo Set sh = CreateObject("WScript.Shell")',
+    '>> "%MK%" echo Set fs = CreateObject("Scripting.FileSystemObject")',
+    '>> "%MK%" echo a = sh.ExpandEnvironmentStrings("%%APPDATA%%") ^& "\\iClearBook\\"',
+    '>> "%MK%" echo n = sh.SpecialFolders("Desktop") ^& "\\" ^& ' + _WORKLOG_NAME_VBS,
+    '>> "%MK%" echo Set l = sh.CreateShortcut(n ^& ".lnk")',
+    '>> "%MK%" echo l.TargetPath = sh.ExpandEnvironmentStrings("%%WINDIR%%") ^& "\\System32\\wscript.exe"',
+    '>> "%MK%" echo l.Arguments = """" ^& a ^& "start.vbs"""',
+    '>> "%MK%" echo l.IconLocation = a ^& "worklog.ico,0"',
+    '>> "%MK%" echo l.Description = "iClearBook"',
+    '>> "%MK%" echo l.Save',
+    # 실행 중인 bat 을 바로 지우면 '배치 파일을 찾을 수 없음'이 뜨므로 몇 초 기다렸다 지운다
+    '>> "%MK%" echo WScript.Sleep 4000',
+    '>> "%MK%" echo If fs.FileExists(n ^& ".bat") Then fs.DeleteFile n ^& ".bat"',
+    'start "" wscript.exe //nologo "%MK%"',
+    ':icon_done',
+]
+
+
 def _launcher_run(url):
     return "\r\n".join([
         "@echo off",
@@ -722,6 +754,7 @@ def _launcher_run(url):
         '"%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" '
         '"%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe") do if not defined B if exist %%P set "B=%%~P"',
         *_OPENER_LINES,
+        *_ICON_LINES,
         'if defined B (start "" "%B%" --app=%URL% --window-size=1400,900) else (start "" "%URL%")',
         "",
     ])
@@ -731,13 +764,13 @@ def _launcher_run(url):
 def launcher():
     """직원 PC 바탕화면에 둘 바로가기 (작업일지.bat)."""
     ip = request.args.get("ip") or lan_ip()
-    return _bat_response(_launcher_stub(f"http://{ip}:{_port()}"), "작업일지.bat")
+    return _bat_response(_launcher_stub(f"http://{ip}:{_port()}"), "작업일지_설치.bat")
 
 
 @bp.route("/launcher")
 def launcher_stub():
-    """직원 PC에서 바로 받는 바로가기 (옛 바로가기로 열었을 때 '새로 받기')."""
-    return _bat_response(_launcher_stub(f"http://{request.host}"), "작업일지.bat")
+    """직원 PC에서 바로 받는 설치 파일 (한 번 실행하면 바탕화면에 작업일지 아이콘이 생김)."""
+    return _bat_response(_launcher_stub(f"http://{request.host}"), "작업일지_설치.bat")
 
 
 @bp.route("/folder-opener.bat")
@@ -761,6 +794,24 @@ def help_page():
 @admin.route("/help")
 def help_tab():
     return render_template("wl_help.html", local=True, **_badge_counts(get_db()))
+
+
+@bp.route("/alive")
+def alive():
+    """run.py 가 '이미 켜져 있나' 확인할 때 쓴다 (아이콘을 두 번 눌러도 하나만 켜지게)."""
+    return Response("iclearbook " + ("worklog" if current_app.config.get("WORKLOG_ONLY") else "admin"),
+                    mimetype="text/plain")
+
+
+@admin.route("/quit", methods=["POST"])
+def quit_server():
+    """서버 PC 작업일지 프로그램 끄기 (검은 창 없이 켰을 때 끄는 방법)."""
+    if not current_app.config.get("WORKLOG_ONLY"):
+        abort(404)
+    if not current_app.testing:
+        import threading
+        threading.Timer(1.0, os._exit, (0,)).start()
+    return render_template("wl_quit.html")
 
 
 @bp.route("/launcher-run.bat")

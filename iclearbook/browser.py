@@ -56,12 +56,13 @@ def label(key):
     return dict(CHOICES).get(key, "아직 안 고름")
 
 
-def ask_first_time(root=None):
-    """처음 켤 때 검은 창에서 한 번 묻는다. 크롬·엣지·파이어폭스가 하나도 없으면 묻지 않는다."""
+def ask_first_time(root=None, ask=True):
+    """처음 켤 때 검은 창에서 한 번 묻는다. 크롬·엣지·파이어폭스가 하나도 없으면 묻지 않는다.
+    검은 창 없이(아이콘으로) 켰으면 묻지 않고 찾은 것 중 첫째(크롬→엣지→파이어폭스)를 쓴다."""
     if load(root):
         return
     found = installed()
-    if len(found) == 1:
+    if len(found) == 1 or not ask:
         save("default", root)
         return
     print("\n  프로그램 화면을 열 브라우저를 고르세요 (나중에 설정에서 바꿀 수 있음)")
