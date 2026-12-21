@@ -923,7 +923,8 @@ def shutdown():
             msg, error = str(exc), True
     if not current_app.testing:
         import threading
-        threading.Timer(1.0, os._exit, (0,)).start()
+        from . import tray
+        threading.Timer(1.0, tray.exit_now).start()
     return render_template("shutdown.html", msg=msg, error=error)
 
 

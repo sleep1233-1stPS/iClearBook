@@ -92,5 +92,6 @@ def make_ask(worklog, db_path):
                     backup.make_backup(db_path)
             except Exception:
                 pass  # 백업 실패로 못 끄면 안 된다
-        os._exit(0)
+        from . import tray
+        tray.exit_now(0)
     return ask

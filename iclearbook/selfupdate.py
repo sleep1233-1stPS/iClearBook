@@ -233,5 +233,6 @@ def restart_later(worklog, root=None, delay=1.5):
     subprocess.Popen(args, cwd=root, env=env, close_fds=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-    threading.Timer(delay, os._exit, (0,)).start()
+    from . import tray
+    threading.Timer(delay, tray.exit_now).start()
     return True

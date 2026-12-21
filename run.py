@@ -291,6 +291,7 @@ def run_worklog():
     print("  (윈도우 방화벽 허용 창이 뜨면 '개인 네트워크'에 체크하고 허용)")
     print("  끝내려면 작업일지 설정의 [서버 끄기]. 서버가 꺼져 있으면 직원들이 작업일지를 쓸 수 없습니다.\n")
     start_common("worklog", url)
+    start_tray("worklog", url, staff_url=f"http://{lan_ip() or socket.gethostname()}:{port}/work/")
     from iclearbook import selfupdate
     selfupdate.check_in_background()  # 새 버전이 있으면 설정 화면 '업데이트' 탭에 표시
     serve(app, "0.0.0.0", port)
@@ -354,6 +355,29 @@ def launch(worklog):
     return 1
 
 
+def start_tray(kind, url, db_path=None, staff_url=""):
+    """시계 옆 아이콘: 켜져 있다는 표시 + 누르면 창 열기, 오른쪽 클릭 [창 열기] [끄기]."""
+    from iclearbook import closewatch, tray
+    icons = os.path.join(ROOT, "iclearbook", "static", "icons")
+    if kind == "worklog":
+        def stop():
+            if closewatch.message_box_yes("작업일지 서버를 끌까요?\n끄면 직원 PC에서 작업일지를 쓸 수 없습니다.",
+                                          "iClearBook 작업일지 서버"):
+                tray.exit_now(0)
+        items = [("작업일지 설정 열기", lambda: browser.open_url(url)),
+                 ("작업일지 화면 열기", lambda: browser.open_url(url.replace("/works/setup/", "/work/")))]
+        items += [None, ("서버 끄기", stop)]
+        tip = "iClearBook 작업일지 서버 (켜짐)" + (f"\n직원 PC 주소 {staff_url}" if staff_url else "")
+        tray.start("iClearBook 작업일지 서버", tip, os.path.join(icons, "server.ico"), items)
+    else:
+        def stop():
+            if closewatch.message_box_yes("iClearBook 을 끌까요?\n(백업 설정이 켜져 있으면 백업 후 끕니다)", "iClearBook"):
+                backup_quietly(db_path, label="")
+                tray.exit_now(0)
+        tray.start("iClearBook", "iClearBook (켜짐)", os.path.join(icons, "admin.ico"),
+                   [("iClearBook 열기", lambda: browser.open_url(url)), None, ("종료 (백업 후)", stop)])
+
+
 def serve(app, host, port):
     # 자동 재시작(reloader)은 쓰지 않는다: 업데이트 중 파일이 반쯤 바뀐 상태로 다시 켜지다 꺼지는 일이 있어서.
     # 업데이트가 끝나면 selfupdate.restart_later 가 프로그램을 통째로 다시 켠다.
@@ -394,6 +418,7 @@ if __name__ == "__main__":
         print("  (윈도우 방화벽 허용 창이 뜨면 '허용'을 눌러 주세요)")
     print("  끝내려면 이 창을 닫거나 화면 오른쪽 위 [종료]를 누르세요.\n")
     start_common("admin", url)
+    start_tray("admin", url, db_path)
     backup_on_console_close(db_path)
     # 서버 폴더의 작업일지를 켤 때 한 번, 그 뒤로는 바뀔 때마다 자동으로 가져온다
     from iclearbook import wlsync
