@@ -96,3 +96,10 @@ def test_meta_colors_and_formula_saved(client):
     r = client.post("/work/contacts/save", json={"rows": [
         {"name": "다라상회", "meta": {"bg": {"phone": "#cfe3ff"}}}]}).get_json()
     assert r["rows"][0]["meta"]["bg"] == {"phone": "#cfe3ff"}
+
+
+def test_shortcut_script_no_wsh_host():
+    import run
+    s = run.shortcut_script("iClearBook 작업일지 서버", r"C:\p\pythonw.exe", '"C:\\p\\run.py" --worklog', r"C:\p", r"C:\it's\server.ico")
+    assert "wscript.exe" not in s.lower() and "cscript" not in s.lower()
+    assert "'C:\\it''s\\server.ico,0'" in s and "$l.Save()" in s

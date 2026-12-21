@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
 def quiet_console():
-    """바탕화면 아이콘(start_hidden.vbs → pythonw)으로 켜면 검은 창이 없다. 그때 출력은 data/run.log 에 남긴다."""
+    """바탕화면 아이콘(pythonw)으로 켜면 검은 창이 없다. 그때 출력은 data/run.log 에 남긴다."""
     import sys
     if sys.stdout is not None:
         return
@@ -57,11 +57,33 @@ def already_running(kind, start, tries=20):
     return None
 
 
-SHORTCUT_VERSION = "2"  # 아이콘 모양·바로가기 내용을 바꾸면 올린다 (한 번 더 만들어 덮어씀)
+SHORTCUT_VERSION = "3"  # 아이콘 모양·바로가기 내용을 바꾸면 올린다 (한 번 더 만들어 덮어씀)
+
+
+def _ps_quote(v):
+    return "'" + str(v).replace("'", "''") + "'"
+
+
+def shortcut_script(name, target, args, workdir, icon):
+    """바탕화면 바로가기를 만드는 PowerShell 명령 (윈도우7 기본 PowerShell 2.0 에서도 됨)."""
+    return "; ".join([
+        "$ErrorActionPreference = 'Stop'",
+        "$sh = New-Object -ComObject WScript.Shell",
+        f"$l = $sh.CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\' + {_ps_quote(name)} + '.lnk')",
+        f"$l.TargetPath = {_ps_quote(target)}",
+        f"$l.Arguments = {_ps_quote(args)}",
+        f"$l.WorkingDirectory = {_ps_quote(workdir)}",
+        f"$l.IconLocation = {_ps_quote(icon + ',0')}",
+        f"$l.Description = {_ps_quote(name)}",
+        "$l.Save()",
+    ])
 
 
 def make_desktop_shortcut(kind):
-    """바탕화면에 아이콘 바로가기를 만든다(윈도우, 처음 한 번). 누르면 검은 창 없이 켜진다."""
+    """바탕화면에 아이콘 바로가기를 만든다(윈도우, 판마다 한 번). 누르면 검은 창 없이 켜진다.
+    윈도우 스크립트 호스트(wscript·cscript)는 쓰지 않는다: 윈도우7에서 업데이트 뒤 다시 켤 때
+    'Windows Script Host 실행 실패 - 저장소 부족' 오류 창이 떴다. PowerShell 로 만들고, 실패해도 다시 시도하지 않는다
+    (켤 때마다 오류가 나지 않게. 아이콘은 설정 화면 안내대로 손으로 만들 수 있음)."""
     if os.name != "nt":
         return
     mark = os.path.join(ROOT, "data", f"shortcut_{kind}.txt")
@@ -73,39 +95,27 @@ def make_desktop_shortcut(kind):
         pass
     name, icon, arg = (("iClearBook 작업일지 서버", "server.ico", "--worklog") if kind == "worklog"
                        else ("iClearBook", "admin.ico", ""))
+    import base64
     import subprocess
-    import tempfile
-    # 아이콘은 pythonw(검은 창 없는 파이썬)를 바로 켠다 (wscript 를 거치면 윈도우7에서 '저장소 부족' 오류가 난 적이 있음)
     import sys
+    # 아이콘은 pythonw(검은 창 없는 파이썬)를 바로 켠다
     pyw = os.path.join(ROOT, ".venv", "Scripts", "pythonw.exe")
     if not os.path.exists(pyw):
         pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    vbs = "\r\n".join([
-        'Set sh = CreateObject("WScript.Shell")',
-        f'Set l = sh.CreateShortcut(sh.SpecialFolders("Desktop") & "\\{name}.lnk")',
-        f'l.TargetPath = "{pyw}"',
-        f'l.Arguments = """{os.path.join(ROOT, "run.py")}"" {arg}"',
-        f'l.WorkingDirectory = "{ROOT}"',
-        f'l.IconLocation = "{os.path.join(ROOT, "iclearbook", "static", "icons", icon)},0"',
-        f'l.Description = "{name}"',
-        "l.Save", ""])
-    path = os.path.join(tempfile.gettempdir(), "iclearbook_shortcut.vbs")
+    script = shortcut_script(name, pyw, f'"{os.path.join(ROOT, "run.py")}" {arg}'.strip(), ROOT,
+                             os.path.join(ROOT, "iclearbook", "static", "icons", icon))
     try:
-        with open(path, "w", encoding="utf-16") as f:  # 한글 이름·경로가 깨지지 않게 유니코드 VBS
-            f.write(vbs)
-        subprocess.run(["cscript", "//nologo", path], check=True, timeout=30,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         os.makedirs(os.path.dirname(mark), exist_ok=True)
-        with open(mark, "w", encoding="utf-8") as f:
+        with open(mark, "w", encoding="utf-8") as f:  # 먼저 적어 둔다: 실패해도 켤 때마다 다시 하지 않게
             f.write(SHORTCUT_VERSION)
+        enc = base64.b64encode(script.encode("utf-16-le")).decode()  # 한글 이름·경로가 깨지지 않게
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                        "-EncodedCommand", enc], check=True, timeout=60,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         print(f"  바탕화면에 '{name}' 아이콘을 만들었습니다. 다음부터는 그 아이콘으로 켜세요 (검은 창 없이 켜짐).")
     except Exception as exc:
         print(f"  [바탕화면 아이콘 만들기 실패] {exc}")
-    finally:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
 
 
 def free_port(start=5000, tries=20):
@@ -286,7 +296,8 @@ def start_common(kind, url):
     if not again:
         browser.ask_first_time(ask=interactive())
     browser.register_folder_opener()
-    make_desktop_shortcut(kind)
+    if not again:  # 업데이트 뒤 저절로 다시 켤 때(검은 창 없는 백그라운드)는 아이콘을 건드리지 않는다
+        make_desktop_shortcut(kind)
     if not again:
         threading.Timer(1.5, lambda: browser.open_url(url)).start()
 
