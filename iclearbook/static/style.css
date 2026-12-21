@@ -660,3 +660,4 @@ body.sheet-body .sheet-zoom { min-width: 3.2em; text-align: right; cursor: point
 .sheet td.path::after { content: '📂'; position: absolute; right: 3px; top: 50%; transform: translateY(-50%); font-size: 12px; cursor: pointer; }
 .sheet td.path input { cursor: text; }
 .flash.warn-flash { background: #fff4e0; border-color: #f0c27a; } .flash.warn-flash[hidden] { display: none; }
+.sheet-hint .opener-link { font-weight: 600; color: #b45309; }
