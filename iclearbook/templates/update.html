@@ -22,6 +22,18 @@
   {% endif %}
 </div>
 
+<form method="post" action="{{ url_for('upd.browser') }}" class="card upd-card" id="browser">
+  <h2>이 PC에서 열 브라우저</h2>
+  <p class="muted small">프로그램을 켤 때 화면을 이 브라우저로 엽니다. 윈도우 7 기본 브라우저(IE)에서는 화면이 제대로 안 보입니다.</p>
+  <div class="browser-pick">
+  {% for key, name in browsers %}
+    <label class="check-line"><input type="radio" name="browser" value="{{ key }}" {{ 'checked' if key == browser or (not browser and loop.first) }}> {{ name }}</label>
+  {% endfor %}
+  </div>
+  {% if browsers|length == 1 %}<p class="muted small">크롬·엣지·파이어폭스가 설치되어 있지 않습니다. 크롬 109 또는 엣지 109를 설치하면 여기에 나옵니다.</p>{% endif %}
+  <button class="btn">저장</button>
+</form>
+
 <details class="upd-adv"{% if has_token %} open{% endif %}><summary class="muted small">고급: 비공개 저장소용 토큰·받을 곳 (보통 필요 없음)</summary>
 <form method="post" class="card upd-card">
   <p class="muted small">저장소가 공개라서 보통은 비워 두면 됩니다. 저장소를 비공개로 바꿨을 때만 "이 저장소 읽기만" 되는 토큰을 넣으세요.

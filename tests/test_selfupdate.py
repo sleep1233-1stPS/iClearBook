@@ -96,3 +96,18 @@ def test_build_file_gives_version_of_fresh_install(tmp_path):
     assert conf["sha"] == "abc999" and conf["message"] == "묶음"
     su.save_conf({"sha": "def000"}, str(tmp_path))
     assert su.load_conf(str(tmp_path))["sha"] == "def000"
+
+
+def test_browser_choice_saved_locally(tmp_path, monkeypatch):
+    from iclearbook import browser as br
+    monkeypatch.setattr(br, "find", lambda k: r"C:\\x\\chrome.exe" if k == "chrome" else "")
+    app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "t.db"), "UPDATE_ROOT": str(tmp_path)})
+    c = app.test_client()
+    body = c.get("/update/").get_data(as_text=True)
+    assert "크롬" in body and "파이어폭스" not in body
+    c.post("/update/browser", data={"browser": "chrome"})
+    assert br.load(str(tmp_path)) == "chrome"
+    opened = []
+    monkeypatch.setattr(br.subprocess, "Popen", lambda args: opened.append(args))
+    br.open_url("http://x/", str(tmp_path))
+    assert opened == [[r"C:\\x\\chrome.exe", "http://x/"]]

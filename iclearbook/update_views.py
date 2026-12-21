@@ -1,6 +1,7 @@
 """업데이트 화면: GitHub 에서 새 버전을 받아 덮어쓴다 (이 PC에서만 열림)."""
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 
+from . import browser as br
 from . import selfupdate as su
 
 bp = Blueprint("upd", __name__, url_prefix="/update")
@@ -27,8 +28,18 @@ def page():
             su.LATEST.update(info)
         except su.UpdateError as exc:
             err = str(exc)
+    root = current_app.config.get("UPDATE_ROOT")
     return render_template("update.html", conf=conf, info=info, err=err, has_token=bool(conf["token"]),
-                           wl_tab="update")
+                           wl_tab="update", browsers=br.installed(), browser=br.load(root))
+
+
+@bp.route("/browser", methods=["POST"])
+def browser():
+    key = request.form.get("browser", "")
+    if key in dict(br.CHOICES):
+        br.save(key, current_app.config.get("UPDATE_ROOT"))
+        flash(f"다음에 켤 때부터 {br.label(key)}(으)로 엽니다.")
+    return redirect(url_for("upd.page"))
 
 
 @bp.route("/run", methods=["POST"])
