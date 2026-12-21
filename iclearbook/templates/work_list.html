@@ -1,0 +1,69 @@
+{% extends "work_base.html" %}
+{% block title %}작업 목록{% endblock %}
+{% block main_class %} wide{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>작업 목록 {% if q %}<span class="muted small">'{{ q }}' 찾기 (모든 달)</span>{% elif month != 'all' %}<span class="muted small">{{ month[:4] }}년 {{ month[5:] | int }}월</span>{% endif %}</h1>
+  <div>
+    <a class="btn" href="{{ url_for('work.excel', month=month) }}" title="회사 작업일지 엑셀과 같은 모양으로 내려받기">엑셀 내려받기</a>
+    <a class="btn primary" href="{{ url_for('work.sheet', month=month if month != 'all' else '') }}">표로 입력</a>
+    <a class="btn" href="{{ url_for('work.form') }}">+ 한 건 입력</a>
+  </div>
+</div>
+<form class="filters" method="get">
+  <select name="month" onchange="this.form.submit()">
+    {% for m in months %}<option value="{{ m }}" {{ 'selected' if m == month }}>{{ m[:4] }}년 {{ m[5:] | int }}월</option>{% endfor %}
+    <option value="all" {{ 'selected' if month == 'all' }}>전체</option>
+  </select>
+  <input type="search" name="q" value="{{ q }}" placeholder="업체·작업명·원단 찾기 (리오더 확인)" size="30">
+  <input type="hidden" name="stage" value="{{ stage }}">
+  {% if who %}<label class="check-line"><input type="checkbox" name="mine" value="1" {{ 'checked' if mine }} onchange="this.form.submit()"> 내가 쓴 것만</label>{% endif %}
+  <button class="btn">찾기</button>
+  {% if q %}<a class="btn" href="{{ url_for('work.index', month=month) }}">찾기 지우기</a>{% endif %}
+</form>
+<div class="tabs stage-tabs">
+  {% set base = {'month': month, 'q': q, 'mine': mine} %}
+  <a href="{{ url_for('work.index', **base) }}" class="{{ 'on' if not stage }}">전체 {{ counts.values() | sum }}</a>
+  {% for s in ['접수', '인쇄 완료', '완료'] %}
+  <a href="{{ url_for('work.index', stage=s, **base) }}" class="{{ 'on' if stage == s }}">{{ '인쇄 대기' if s == '접수' else ('프레스 대기' if s == '인쇄 완료' else '완료') }} {{ counts[s] }}</a>
+  {% endfor %}
+</div>
+<div class="scroll">
+<table class="grid work-list">
+  <tr><th>No.</th><th>일자</th><th>업체(원청)</th><th>작업명</th><th>발주량</th><th class="num">작업량</th>
+      <th>장비 · 호기 · 프로파일</th><th>원자재</th><th>원단</th><th>진행</th><th></th></tr>
+  {% for w in works %}
+  {% set editable = w.source_file == program and not w.locked %}
+  <tr class="{{ 'service' if w.sample or w.ledger_status == '서비스' }} {{ 'old-row' if w.source_file != program }}">
+    <td class="muted">{{ w.source_no if w.source_file == program else '엑셀' }}</td>
+    <td>{{ (w.work_date or '')[5:] | replace('-', '/') }}</td>
+    <td>{{ w.client_name }}</td>
+    <td class="wrap"><a href="{{ url_for('work.form', wid=w.id) }}">{{ w.job_name or '(작업명 없음)' }}</a>
+      {% if w.sample or w.ledger_status == '서비스' %}<span class="badge warn-badge">샘플·테스트</span>{% endif %}</td>
+    <td class="wrap">{{ w.order_qty }}</td>
+    <td class="num">{% if w.work_qty is not none %}{{ w.work_qty | qty }} {{ w.unit }}{% endif %}</td>
+    <td class="wrap">{{ [w.equipment, w.machine, w.profile] | select | join(' · ') }}</td>
+    <td>{{ w.material }}</td>
+    <td class="wrap">{{ w.fabric }}</td>
+    <td class="stage-cell">
+      {% if w.stage == '완료' %}<span class="badge stage-done">완료</span>
+      {% elif w.stage == '인쇄 완료' %}<span class="badge stage-print">프레스 대기</span>
+      {% else %}<span class="badge stage-new">인쇄 대기</span>{% endif %}
+      {% if w.locked %}<span class="muted small" title="거래명세서에 들어간 작업">🔒</span>{% endif %}
+    </td>
+    <td class="row-acts">
+      {% if editable and not w.print_done %}
+      <form method="post" action="{{ url_for('work.done', wid=w.id, part='print') }}" class="inline"><button class="btn small" title="오늘 날짜로 인쇄 완료">인쇄 완료</button></form>
+      {% elif editable and not w.press_done %}
+      <form method="post" action="{{ url_for('work.done', wid=w.id, part='press') }}" class="inline"><button class="btn small" title="오늘 날짜로 프레스 완료">프레스 완료</button></form>
+      {% endif %}
+      <a class="btn small" href="{{ url_for('work.form', copy=w.id) }}" title="이 작업을 복사해서 새 작업으로 (리오더)">복사</a>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="11" class="muted">작업이 없습니다.</td></tr>
+  {% endfor %}
+</table>
+</div>
+<p class="muted small">회색 줄은 예전 엑셀 작업일지에서 불러온 작업(보기만 가능)입니다. 빨간 줄은 샘플·테스트입니다. 🔒 는 거래명세서에 들어가 수정할 수 없는 작업입니다.</p>
+{% endblock %}

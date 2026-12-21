@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}증명서 발급{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="head-row"><h1>증명서 발급</h1></div>
+<form method="post" action="{{ url_for('hr.cert_new') }}" class="panel" id="cert-form">
+  <div class="form-grid">
+    <label>직원 <select name="employee_id" id="c-emp" required><option value="">— 고르기 —</option>
+      {% for e in emps %}<option value="{{ e.id }}" {{ 'selected' if pick == e.id }}>{{ e.name }}{{ ' (퇴사 ' ~ e.leave_date ~ ')' if e.leave_date }}</option>{% endfor %}</select></label>
+    <label>종류 <select name="kind" id="c-kind">{% for g, ks in groups %}<optgroup label="{{ g }}">{% for k in ks %}<option>{{ k }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+    <label>발급일 (작성일) <input type="date" name="d" value="{{ today }}"></label>
+    <label data-for="!사직서|휴직 신청서|복직 신청서">용도 <input name="purpose" placeholder="예: 은행 제출용, 어린이집 제출용"></label>
+    <label data-for="!사직서|휴직 신청서|복직 신청서">제출처 <input name="submit_to" placeholder="예: OO은행"></label>
+    <label data-for="재직증명서|경력증명서|퇴직증명서|근무확인서 (맞벌이 증빙)|영문 재직증명서">담당 업무 <input name="job" id="c-job" placeholder="비우면 직원 정보의 담당 업무"></label>
+    <label data-for="퇴직증명서">퇴직 사유 <input name="leave_reason" placeholder="예: 개인 사정"></label>
+    <label data-for="근무확인서 (맞벌이 증빙)">근무 요일 <input name="work_days" value="월~금 (주 5일)"></label>
+    <label data-for="근무확인서 (맞벌이 증빙)">근무 시간 <input name="work_hours" value="09:00 ~ 18:00 (휴게 1시간)"></label>
+    <label data-for="휴직증명서|휴직 신청서|복직 신청서">휴직 종류 <input name="abs_type" id="c-abs-type" list="abs-types" placeholder="예: 육아휴직"></label>
+    <label data-for="휴직증명서|육아휴직 확인서|출산전후휴가 확인서|휴직 신청서|복직 신청서">휴직(휴가) 시작일 <input type="date" name="abs_from" id="c-abs-from"></label>
+    <label data-for="휴직증명서|육아휴직 확인서|출산전후휴가 확인서|휴직 신청서|복직 신청서">끝나는 날 <input type="date" name="abs_to" id="c-abs-to"></label>
+    <label data-for="육아휴직 확인서|출산전후휴가 확인서">자녀 이름 <input name="child_name" placeholder="출산 전이면 비워 두세요"></label>
+    <label data-for="육아휴직 확인서|출산전후휴가 확인서">자녀 생년월일 (출산 예정일) <input type="date" name="child_birth"></label>
+    <label data-for="급여(소득)증명서">시작 월 <input type="month" name="pay_from"></label>
+    <label data-for="급여(소득)증명서">끝 월 <input type="month" name="pay_to"></label>
+    <label data-for="영문 재직증명서">영문 이름 <input name="name_en" placeholder="예: HONG GILDONG (여권과 같게)"></label>
+    <label data-for="영문 재직증명서">영문 직위 <input name="position_en" placeholder="예: Assistant Manager"></label>
+    <label data-for="사직서">희망 퇴직일 <input type="date" name="wish_date"></label>
+    <label data-for="복직 신청서">복직 희망일 <input type="date" name="wish_date" disabled></label>
+    <label class="wide" data-for="사직서|휴직 신청서|복직 신청서">사유 <input name="reason" placeholder="예: 개인 사정으로"></label>
+  </div>
+  <datalist id="abs-types">{% for t in ['육아휴직', '출산전후휴가', '가족돌봄휴직', '질병휴직', '병역휴직', '개인 사유 휴직', '무급휴직'] %}<option>{{ t }}</option>{% endfor %}</datalist>
+  <button class="btn primary">발급하고 인쇄</button>
+  <span class="muted small" id="c-note">회사 정보와 도장은 설정의 "우리 회사 정보"를 씁니다. 주민번호는 앞자리만 넣고 뒷자리는 *로 찍힙니다.</span>
+  <p class="muted small" data-for="급여(소득)증명서">금액은 급여명세서 화면에서 세무사 엑셀로 만든 명세서의 지급액·공제액·실지급액을 씁니다. 없는 달은 빈칸으로 나옵니다.</p>
+  <p class="muted small" data-for="휴직증명서|육아휴직 확인서|출산전후휴가 확인서">휴직 기간은 ERP › 인사기록 › 휴직에 적어 둔 것으로 자동으로 채워지고, 고칠 수 있습니다.</p>
+  <p class="muted small" data-for="사직서|휴직 신청서|복직 신청서">신청서 양식은 직원 정보를 채워 인쇄하고, 직원이 서명해서 내는 서류입니다. 발급번호는 붙지 않습니다.</p>
+</form>
+<script>
+(function () {
+  const kind = document.getElementById('c-kind'), emp = document.getElementById('c-emp');
+  const abs = {{ absences | tojson }}, jobs = {{ jobs | tojson }};
+  function show() {
+    const k = kind.value;
+    document.querySelectorAll('#cert-form [data-for]').forEach(el => {
+      let spec = el.dataset.for, neg = spec.startsWith('!');
+      if (neg) spec = spec.slice(1);
+      const hit = spec.split('|').includes(k), on = neg ? !hit : hit;
+      el.hidden = !on;
+      el.querySelectorAll('input').forEach(i => { if (i.name === 'wish_date') return; i.disabled = !on; });
+    });
+    // 희망일 칸은 사직서·복직 신청서 중 보이는 것만 보낸다
+    document.querySelectorAll('#cert-form input[name=wish_date]').forEach(i => i.disabled = i.closest('label').hidden);
+    fill();
+  }
+  function fill() {
+    const list = abs[emp.value] || [], k = kind.value;
+    const want = k === '육아휴직 확인서' ? '육아휴직' : k === '출산전후휴가 확인서' ? '출산전후휴가' : null;
+    const a = [...list].reverse().find(x => !want || x.type === want);
+    if (a) {
+      document.getElementById('c-abs-type').value = a.type;
+      document.getElementById('c-abs-from').value = a.from || '';
+      document.getElementById('c-abs-to').value = a.to || '';
+    }
+    const j = document.getElementById('c-job');
+    if (!j.value || j.dataset.auto === j.value) { j.value = jobs[emp.value] || ''; j.dataset.auto = j.value; }
+  }
+  kind.addEventListener('change', show); emp.addEventListener('change', fill); show();
+})();
+</script>
+{% if request.args.get('printed') %}<script>window.open('{{ url_for('hr.cert_print', rid=request.args.get('printed')|int) }}', '_blank');</script>{% endif %}
+
+<div class="head-row">
+  <h2>발급 대장 <span class="muted small">{{ rows|length }}건</span></h2>
+  <form class="filters" method="get"><select name="year" onchange="this.form.submit()"><option value="">모든 해</option>
+    {% for y in years %}<option {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}</select></form>
+  <div class="bulkdel bulk-bar" data-bulkdel data-scope="#cert-list">
+    <form method="post" action="{{ url_for('hr.certs_delete') }}"></form>
+    <button type="button" class="btn danger bd-open" tabindex="-1">삭제</button>
+    <span class="bd-ask" hidden><b class="warn">지울 것 체크: <span class="bd-count">0</span>건 · 마우스로 [삭제하기]</b>
+      <button type="button" class="btn danger bd-yes" tabindex="-1">삭제하기</button>
+      <button type="button" class="btn bd-no">취소</button></span>
+  </div>
+</div>
+<table class="grid" id="cert-list">
+  <tr><th class="bd-col"></th><th>번호</th><th>발급일</th><th>종류</th><th>이름</th><th>용도</th><th>제출처</th><th></th></tr>
+  {% for r in rows %}
+  <tr><td class="bd-col"><input type="checkbox" class="bd-check" value="{{ r.id }}"></td>
+    <td>{{ r.no }}</td><td>{{ r.d }}</td><td>{{ r.title }}</td><td>{{ r.emp.name }}</td><td>{{ r.purpose }}</td><td>{{ r.submit_to }}</td>
+    <td><a href="{{ url_for('hr.cert_print', rid=r.id) }}" target="_blank">인쇄</a></td></tr>
+  {% else %}
+  <tr><td colspan="8" class="muted">발급한 증명서가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+<script defer src="{{ url_for('static', filename='bulkdel.js') }}"></script>
+{% endblock %}

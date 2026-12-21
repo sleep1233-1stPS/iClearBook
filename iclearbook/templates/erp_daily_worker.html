@@ -1,0 +1,59 @@
+{% extends "popup.html" if popup else "base.html" %}
+{% block title %}{{ w.name or '일용직 추가' }}{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="popup-head own-x is-emp">
+  <h1>{{ '일용직 정보' if wid else '일용직 추가' }}</h1>
+  <span>{{ w.name }}</span>
+  {% if popup %}<button type="button" class="head-x" title="닫기" onclick="parent.postMessage({type: 'icb-close'}, '*')">✕</button>{% endif %}
+</div>
+<form method="post" action="{{ url_for('daily.worker_form', wid=wid) if wid else url_for('daily.worker_form') }}">
+  {% if popup %}<input type="hidden" name="popup" value="1">{% endif %}
+  <input type="hidden" name="month" value="{{ month }}">
+  <div class="emp-grid">
+    <label>성명 * <input name="name" value="{{ w.name or '' }}" required autofocus></label>
+    <label>직종 <input name="job" value="{{ w.job or '' }}"></label>
+    <label>전화번호 <input name="phone" value="{{ w.phone or '' }}" placeholder="010-0000-0000"></label>
+
+    <label>주민번호 앞자리 <input name="rrn_front" value="{{ w.rrn_front or '' }}" maxlength="6" inputmode="numeric" placeholder="생년월일 6자리 (예: 900315)"></label>
+    <label>입사일 <input type="date" name="hire_date" value="{{ w.hire_date or '' }}"></label>
+    <label>상태 <span class="with-check"><span class="check"><input type="checkbox" name="inactive" value="1" {{ 'checked' if not w.active }}> 이제 안 나옴</span></span></label>
+
+    <label>시급 <span class="with-check"><span class="check"><input type="checkbox" name="use_min_wage" value="1" id="use-min" {{ 'checked' if w.use_min_wage }}> 최저시급</span>
+      <input name="hourly_wage" id="wage" value="{{ '{:,}'.format(w.hourly_wage) if w.hourly_wage }}" inputmode="numeric" placeholder="시급 (원)"></span></label>
+    <label>연장 배율 <input name="ot_rate" value="{{ w.ot_rate | qty }}" inputmode="decimal"></label>
+    <label>고용보험 <span class="with-check"><span class="check"><input type="checkbox" name="employment_ins" value="1" {{ 'checked' if w.employment_ins }}> 0.9% 공제</span></span></label>
+
+    <label class="span3">주소 <input name="address" value="{{ w.address or '' }}"></label>
+
+    <label>입금 은행 <select name="bank">
+      <option value="">— 은행 고르기 —</option>
+      {% for b in banks %}<option {{ 'selected' if w.bank == b }}>{{ b }}</option>{% endfor %}
+      {% if w.bank and w.bank not in banks %}<option selected>{{ w.bank }}</option>{% endif %}
+    </select></label>
+    <label class="span2">계좌번호 <input name="account" value="{{ w.account or '' }}" placeholder="예: 000-000000-00-000"></label>
+
+    <label class="span3">메모 <textarea name="memo" rows="7" class="emp-memo">{{ w.memo or '' }}</textarea></label>
+  </div>
+  <p class="muted small emp-notes">주민번호는 앞 6자리만 저장합니다. "최저시급"에 체크하면 해마다 그해 최저시급({{ year }}년 {{ min_wage | won }}원)으로 계산하고 시급 칸은 쓰지 않습니다. 월급제처럼 계산하던 분은 시급에 월급 ÷ 209 × 배율을 넣어 주세요. "이제 안 나옴"이면 근무가 없는 달에는 근무표에서 숨깁니다.</p>
+  <script>
+  (function () {  // 최저시급에 체크하면 시급 칸은 쓰지 않음
+    const c = document.getElementById('use-min'), w = document.getElementById('wage');
+    const sync = () => { w.disabled = c.checked; if (c.checked) w.placeholder = '{{ min_wage | won }} (최저)'; else w.placeholder = '시급 (원)'; };
+    c.addEventListener('change', sync); sync();
+  })();
+  </script>
+  <p class="slip-actions"><button class="btn primary">저장</button></p>
+</form>
+{% if wid %}
+<div class="danger-zone delone" data-delone>
+  <form method="post" action="{{ url_for('daily.worker_delete', wid=wid) }}">{% if popup %}<input type="hidden" name="popup" value="1">{% endif %}</form>
+  <button type="button" class="btn small danger bd-open" tabindex="-1">지우기</button>
+  <span class="bd-ask" hidden><b class="warn">근무 기록까지 모두 지울까요? 안 나오는 분은 "이제 안 나옴"을 권합니다. 마우스로 눌러야 지워집니다.</b>
+    <button type="button" class="btn small danger bd-yes" tabindex="-1">삭제하기</button>
+    <button type="button" class="btn small bd-no">취소</button></span>
+</div>
+<script src="{{ url_for('static', filename='bulkdel.js') }}"></script>
+{% endif %}
+{% if popup %}<script>parent.postMessage({type: 'icb-own-x'}, '*');</script>{% endif %}
+{% endblock %}

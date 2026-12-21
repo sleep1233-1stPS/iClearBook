@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ client.name }} 합계<script>
+document.querySelectorAll('tr.year-row').forEach(r => r.addEventListener('click', () => {
+  const rows = document.querySelectorAll(`tr.month-row[data-year="${r.dataset.year}"]`);
+  const open = rows.length && rows[0].hidden;
+  rows.forEach(x => x.hidden = !open);
+  r.querySelector('.tog').textContent = open ? '▼' : '▶';
+}));
+</script>
+{% endblock %}
+{% block content %}
+{% set tab = 'totals' %}{% include "_client_tabs.html" %}
+<form class="filters" method="get">
+  <label>기간 <input type="date" name="start" value="{{ start }}"> ~ <input type="date" name="end" value="{{ end }}"></label>
+  <button class="btn">보기</button>
+  <a class="btn" href="{{ url_for('main.client_totals', cid=client.id) }}">전체</a>
+</form>
+<div class="cards ledger-cards">
+  {% if start %}<div class="card"><span>이월 잔액</span><b>{{ led.carry | won }}</b></div>{% endif %}
+  <div class="card"><span>매출</span><b>{{ led.sales | won }}</b></div>
+  <div class="card"><span>수금{% if dc %} <small>(그중 DC·할인 {{ dc | won }})</small>{% endif %}</span><b>{{ led.receipts | won }}</b></div>
+  <div class="card"><span>구매 (매입)</span><b>{{ led.buys | won }}</b></div>
+  <div class="card"><span>지불</span><b>{{ led.pays | won }}</b></div>
+  <div class="card"><span>잔액 (+ 받을 돈 / − 줄 돈)</span><b class="{{ 'warn' if led.end_balance > 0 else ('owe' if led.end_balance < 0) }}">{{ '+' if led.end_balance > 0 }}{{ led.end_balance | won }}</b></div>
+</div>
+<h2>해마다 <small class="muted">(연도를 누르면 월별)</small></h2>
+<table class="grid">
+  <tr><th>연도</th><th class="num">매출</th><th class="num">수금</th><th class="num">구매</th><th class="num">지불</th><th class="num">증감 (+/−)</th></tr>
+  {% for y, v, ms in years %}
+  <tr class="year-row" data-year="{{ y }}" title="눌러서 월별 보기"><td><span class="tog">▶</span> <b>{{ y }}</b></td><td class="num">{{ v.sales | won }}</td><td class="num">{{ v.receipts | won }}{% if v.dc %}<br><small class="muted">DC {{ v.dc | won }}</small>{% endif %}</td>
+      <td class="num">{{ v.buys | won }}</td><td class="num">{{ v.pays | won }}</td>
+      <td class="num {{ 'warn' if v.net > 0 else ('owe' if v.net < 0) }}">{{ '+' if v.net > 0 }}{{ v.net | won }}</td></tr>
+  {% for m, mv in ms %}
+  <tr class="month-row" data-year="{{ y }}" hidden><td>&nbsp;&nbsp;&nbsp;&nbsp;{{ m[5:] | int }}월</td><td class="num">{{ mv.sales | won }}</td><td class="num">{{ mv.receipts | won }}{% if mv.dc %}<br><small class="muted">DC {{ mv.dc | won }}</small>{% endif %}</td>
+      <td class="num">{{ mv.buys | won }}</td><td class="num">{{ mv.pays | won }}</td>
+      <td class="num {{ 'warn' if mv.net > 0 else ('owe' if mv.net < 0) }}">{{ '+' if mv.net > 0 }}{{ mv.net | won }}</td></tr>
+  {% endfor %}
+  {% else %}<tr><td colspan="6" class="muted">거래가 없습니다.</td></tr>{% endfor %}
+</table>
+<script>
+document.querySelectorAll('tr.year-row').forEach(r => r.addEventListener('click', () => {
+  const rows = document.querySelectorAll(`tr.month-row[data-year="${r.dataset.year}"]`);
+  const open = rows.length && rows[0].hidden;
+  rows.forEach(x => x.hidden = !open);
+  r.querySelector('.tog').textContent = open ? '▼' : '▶';
+}));
+</script>
+{% endblock %}

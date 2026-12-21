@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}접근 기록{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="head-row"><h1>접근 기록</h1>
+  <form class="filters" method="get">
+    <select name="ip" onchange="this.form.submit()">
+      <option value="">모든 PC</option>
+      {% for r in ips %}<option value="{{ r.ip }}" {{ 'selected' if r.ip == ip }}>{{ r.ip }}{{ ' (이 PC)' if r.ip in ('127.0.0.1', '::1') }} · {{ r.n }}건 · 마지막 {{ r.last[5:16] }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+<p class="muted">저장·삭제·발송 같은 동작은 모두, 화면 보기는 다른 PC에서 들어온 것만 남깁니다. 입력한 내용(금액·이름 등)은 남기지 않습니다. 최근 500건을 보여 줍니다.</p>
+<div class="scroll">
+<table class="grid">
+  <tr><th>시각</th><th>PC 주소</th><th>동작</th><th>화면</th><th>주소</th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.ts }}</td><td>{{ r.ip }}{{ ' (이 PC)' if r.ip in ('127.0.0.1', '::1') }}</td>
+      <td>{{ '저장·실행' if r.method == 'POST' else '보기' }}</td><td>{{ r.name }}</td><td class="muted small">{{ r.path }}</td></tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">기록이 없습니다.</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

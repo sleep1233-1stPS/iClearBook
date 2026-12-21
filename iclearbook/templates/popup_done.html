@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>저장됨</title></head>
+<body>
+<script>
+parent.postMessage({type: 'icb-saved', print: {{ (print_url or '') | tojson }}}, '*');
+</script>
+<p>저장했습니다. 창이 닫히지 않으면 <a href="javascript:parent.location.reload()">여기</a>를 누르세요.</p>
+</body></html>

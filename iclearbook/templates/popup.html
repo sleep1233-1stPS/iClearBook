@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}iClearBook{% endblock %} · iClearBook</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="popup-body">
+<main class="popup-main">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<script>
+// 부모 화면에 "자료가 바뀌었음"을 알려 두면, 팝업을 닫을 때 원장이 새로고침된다
+{% if dirty %}parent.postMessage({type: 'icb-dirty'}, '*');{% endif %}
+</script>
+</body>
+</html>

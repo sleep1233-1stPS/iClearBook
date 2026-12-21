@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}근태·휴가 {{ month }}{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>근태·휴가 · {{ month[:4] }}년 {{ month[5:] | int }}월</h1>
+  <div>
+    <a class="btn" href="?month={{ prev_m }}">◀ 지난달</a>
+    <input type="month" value="{{ month }}" onchange="location.href='?month=' + this.value">
+    <a class="btn" href="?month={{ next_m }}">다음 달 ▶</a>
+    {% if feat.att_payroll %}<a class="btn" href="{{ url_for('hr.att_xlsx', month=month) }}">월 집계 엑셀</a>{% endif %}
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('hr.att_add') }}" class="panel att-form">
+  <input type="hidden" name="month" value="{{ month }}">
+  <div class="att-emps"><b>직원</b>
+    {% for e in emps if not e.leave_date %}<label class="check"><input type="checkbox" name="employee_id" value="{{ e.id }}"> {{ e.name }}</label>{% endfor %}
+  </div>
+  <div class="att-row">
+    <label>종류 <select name="kind" id="att-kind">
+      <optgroup label="연차 (남은 연차에서 빠짐)">{% for k in ['연차', '반차', '반반차'] %}<option>{{ k }}</option>{% endfor %}</optgroup>
+      <optgroup label="연차가 아닌 휴가">{% for k in ['경조휴가', '병가', '공가', '여름휴가', '기타휴가'] %}<option>{{ k }}</option>{% endfor %}</optgroup>
+      <optgroup label="지각·조퇴">{% for k in ['지각', '조퇴', '외출', '결근'] %}<option>{{ k }}</option>{% endfor %}</optgroup>
+      <optgroup label="초과근무 (시간)">{% for k in ['연장근무', '야간근무', '휴일근무'] %}<option>{{ k }}</option>{% endfor %}</optgroup>
+      {% if feat.trip %}<optgroup label="외근·출장">{% for k in ['외근', '출장'] %}<option>{{ k }}</option>{% endfor %}</optgroup>{% endif %}
+    </select></label>
+    <label>날짜 <input type="date" name="d" value="{{ today if today[:7] == month else month ~ '-01' }}" required></label>
+    <label>끝 날짜 <input type="date" name="d2" title="여러 날이면 (주말·공휴일은 빼고 적음)"></label>
+    <label><span id="att-unit">일수</span> <input name="amount" id="att-amount" inputmode="decimal" class="num" size="5" placeholder="1"></label>
+    {% if feat.leave_request %}<label>상태 <select name="status"><option value="">승인 (확정)</option><option>신청</option></select></label>{% endif %}
+    <label class="grow">메모 <input name="memo" placeholder="예: 병원, 고객사 방문"></label>
+    <button class="btn primary">적기</button>
+  </div>
+  <p class="muted small">관리자가 직접 적는 방식입니다. 끝 날짜를 넣으면 그 사이 평일마다 한 줄씩 적습니다. 지각·조퇴·외출은 분, 초과근무는 시간을 적습니다.</p>
+</form>
+<script>
+(function () {
+  const k = document.getElementById('att-kind'), u = document.getElementById('att-unit'), a = document.getElementById('att-amount');
+  const def = {'연차': 1, '반차': 0.5, '반반차': 0.25};
+  function upd() {
+    const v = k.value;
+    if (['연장근무', '야간근무', '휴일근무'].includes(v)) { u.textContent = '시간'; a.placeholder = '2'; }
+    else if (['지각', '조퇴', '외출'].includes(v)) { u.textContent = '분'; a.placeholder = '30'; }
+    else { u.textContent = '일수'; a.placeholder = def[v] || 1; }
+  }
+  k.addEventListener('change', upd); upd();
+})();
+</script>
+
+<div class="scroll">
+<table class="grid att-grid">
+  <tr><th>이름</th>
+    {% for d in days %}<th class="{{ 'sun' if d.weekday() == 6 or (d.month, d.day) in holidays }}{{ ' sat' if d.weekday() == 5 }}{{ ' today' if d.isoformat() == today }}">{{ d.day }}<div class="small">{{ '월화수목금토일'[d.weekday()] }}</div></th>{% endfor %}
+    <th title="연차·반차·반반차">연차</th><th title="연차가 아닌 휴가">휴가</th><th>지각</th><th>조퇴</th><th>결근</th><th title="연장+야간+휴일">초과(h)</th></tr>
+  {% for e in emps %}
+  {% set s = summary.get(e.id, {}) %}
+  <tr><td><a href="{{ url_for('hr.card', eid=e.id) }}">{{ e.name }}</a></td>
+    {% for d in days %}
+    {% set cs = cells.get((e.id, d.day), []) %}
+    {% set aw = away.get((e.id, d.day)) %}
+    <td class="att-cell {{ 'sun' if d.weekday() == 6 or (d.month, d.day) in holidays }}{{ ' sat' if d.weekday() == 5 }}{{ ' away' if aw }}" title="{{ aw ~ ' 중' if aw }}{% for c in cs %}{{ c[1] }}{% if not loop.last %}&#10;{% endif %}{% endfor %}">
+      {% for c in cs %}<span class="ac ac-{{ 'leave' if c[2] in leave_kinds else ('ot' if c[0].startswith('+') else 'late') }}{{ ' pend' if c[3] }}">{{ c[0] }}</span>{% endfor %}</td>
+    {% endfor %}
+    <td class="num">{{ s['연차'] | qty if s }}</td><td class="num">{{ s['휴가'] | qty if s }}</td>
+    <td class="num">{{ s['지각'] or '' }}</td><td class="num">{{ s['조퇴'] or '' }}</td><td class="num">{{ (s['결근'] | qty) if s and s['결근'] }}</td>
+    <td class="num">{{ ((s['연장근무'] + s['야간근무'] + s['휴일근무']) | qty) if s and (s['연장근무'] + s['야간근무'] + s['휴일근무']) }}</td></tr>
+  {% else %}
+  <tr><td colspan="{{ days|length + 7 }}" class="muted">직원이 없습니다.</td></tr>
+  {% endfor %}
+</table>
+</div>
+<p class="muted small">표시: 연=연차, 반=반차, ¼=반반차, 경·병·공·여·휴=연차가 아닌 휴가, 지=지각, 조=조퇴, 외=외출, 결=결근, +2=초과근무 2시간{% if feat.trip %}, 근=외근, 출=출장{% endif %}. 회색 칸은 휴직 기간(ERP › 인사기록 › 휴직)입니다. 칸에 마우스를 올리면 자세히 보입니다.</p>
+
+{% if over %}
+<div class="flash error">주 52시간 확인: {% for name, wk, h in over %}{{ name }} {{ wk.month }}/{{ wk.day }} 주 초과근무 {{ h | qty }}시간{% if not loop.last %}, {% endif %}{% endfor %} (한 주 12시간까지)</div>
+{% endif %}
+
+{% if leave %}
+<h2>연차 현황 <span class="muted small">입사일 기준 · 근로기준법 제60조</span></h2>
+<table class="grid">
+  <tr><th>이름</th><th>입사일</th><th>연차 기간</th><th>구분</th><th class="num">발생</th><th class="num">사용</th><th class="num">남은 연차</th>{% if feat.leave_promo %}<th>사용 촉진</th>{% endif %}</tr>
+  {% for e in emps if leave.get(e.id) %}
+  {% set L = leave[e.id] %}
+  <tr><td>{{ e.name }}</td><td>{{ e.hire_date }}</td><td>{{ L.start }} ~ {{ L.end }}</td><td>{{ L.basis }}</td>
+    <td class="num">{{ L.granted }}</td><td class="num">{{ L.used | qty }}</td><td class="num"><b class="{{ 'warn' if L.left < 0 }}">{{ L.left | qty }}</b></td>
+    {% if feat.leave_promo %}<td>{% if L.promo %}<span class="tag warn">대상 · 기간 끝 D-{{ L.days_to_end }}</span>{% endif %}</td>{% endif %}</tr>
+  {% endfor %}
+</table>
+<p class="muted small">입사일이 없는 직원은 계산하지 않습니다. 1년 미만은 한 달 개근마다 1일(최대 11일), 1년 이상은 15일에 2년마다 1일씩 더합니다(최대 25일). 상시 5명 미만 사업장은 연차 규정이 적용되지 않습니다.</p>
+{% endif %}
+
+<div class="head-row">
+  <h2>{{ month[5:] | int }}월 기록 <span class="muted small">{{ rows|length }}건</span></h2>
+  <div class="bulkdel bulk-bar" data-bulkdel data-scope="#att-list">
+    <form method="post" action="{{ url_for('hr.att_delete') }}"><input type="hidden" name="month" value="{{ month }}"></form>
+    <button type="button" class="btn danger bd-open" tabindex="-1">삭제</button>
+    <span class="bd-ask" hidden><b class="warn">지울 것 체크: <span class="bd-count">0</span>건 · 마우스로 [삭제하기]</b>
+      <button type="button" class="btn danger bd-yes" tabindex="-1">삭제하기</button>
+      <button type="button" class="btn bd-no">취소</button></span>
+  </div>
+</div>
+<table class="grid" id="att-list">
+  <tr><th class="bd-col"></th><th>날짜</th><th>이름</th><th>종류</th><th class="num">양</th><th>메모</th>{% if feat.leave_request %}<th>상태</th>{% endif %}</tr>
+  {% for r in rows %}
+  <tr class="{{ 'gw-need' if r.status == '신청' }}"><td class="bd-col"><input type="checkbox" class="bd-check" value="{{ r.id }}"></td>
+    <td>{{ r.d }}</td><td>{{ r.name }}</td><td>{{ r.kind }}</td><td class="num">{{ r.amount | qty }}{{ unit_of(r.kind) }}</td><td>{{ r.memo }}</td>
+    {% if feat.leave_request %}<td>{{ r.status or '승인' }}
+      {% for st, lb in [('', '승인'), ('반려', '반려')] if (r.status or '') != st %}
+      <form method="post" action="{{ url_for('hr.att_status', aid=r.id) }}" class="inline"><input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="status" value="{{ st }}"><button class="btn small">{{ lb }}</button></form>
+      {% endfor %}</td>{% endif %}</tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">이 달 기록이 없습니다.</td></tr>
+  {% endfor %}
+</table>
+<script defer src="{{ url_for('static', filename='bulkdel.js') }}"></script>
+{% endblock %}

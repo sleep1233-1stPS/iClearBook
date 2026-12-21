@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}급여명세서 {{ month }}{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>급여명세서 메일 · {{ month[:4] }}년 {{ month[5:] | int }}월</h1>
+  <form method="get" class="filters">
+    <label>급여 월 <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"></label>
+    {% if months %}<select onchange="if (this.value) location.href='?month=' + this.value">
+      <option value="">올린 달 보기</option>{% for m in months %}<option {{ 'selected' if m == month }}>{{ m }}</option>{% endfor %}</select>{% endif %}
+  </form>
+</div>
+{% if not ready %}<div class="flash error">보내는 메일 주소와 비밀번호가 없습니다. <a href="{{ url_for('main.settings') }}">설정</a>에서 먼저 입력해 주세요.</div>{% endif %}
+
+<div class="panel">
+  <h2>1. 명세서 만들기</h2>
+  <div class="payslip-sources">
+  <form method="post" action="{{ url_for('erp.payslip_from_excel') }}" enctype="multipart/form-data" class="bank-upload">
+    <input type="hidden" name="month" value="{{ month }}">
+    <b>세무사 엑셀에서 만들기</b>
+    <input type="file" name="file" accept=".xlsx" required>
+    <label class="check"><input type="checkbox" name="add_missing" value="1" checked> 직원 목록에 없는 사람은 새로 등록</label>
+    <button class="btn primary">엑셀 읽어서 명세서 만들기</button>
+    <p class="muted">세무사 사무실이 보내 준 "급여명세서(개인별)" 엑셀을 올리면 직원마다 명세서 그림을 만들어 아래 표에 넣습니다. 귀속 월은 엑셀 제목(예: 2026년 11월분)에서 읽습니다. 항목 이름이나 칸 위치가 조금 바뀌어도 읽을 수 있고, 항목 합계가 맞지 않으면 알려 드립니다. 올린 엑셀 파일은 저장하지 않습니다.</p>
+  </form>
+  <form method="post" action="{{ url_for('erp.payslip_upload') }}" enctype="multipart/form-data" class="bank-upload">
+    <input type="hidden" name="month" value="{{ month }}">
+    <b>그림 파일 그대로 올리기</b>
+    <input type="file" name="files" multiple accept="image/*,.pdf" required>
+    <button class="btn">{{ month[5:] | int }}월 명세서로 올리기</button>
+    <p class="muted">이미 만들어진 명세서 그림(PNG·JPG)이나 PDF를 여러 장 한꺼번에 올립니다. 파일 이름에 직원 이름이 있으면 자동으로 연결됩니다 (예: <b>12월_홍길동.png</b>).</p>
+  </form>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('erp.payslip_send') }}" id="send-form"
+      onsubmit="const n = this.querySelectorAll('input[name=ids]:checked').length; if (!n) { alert('급여명세서를 체크해 주세요.'); return false; } return !(event.submitter && event.submitter.dataset.send) || confirm(n + '명에게 급여명세서를 각각 보낼까요?')">
+<input type="hidden" name="month" value="{{ month }}">
+<div class="head-row">
+  <h2>2. 확인하고 보내기 <span class="muted small">{{ rows|length }}장</span></h2>
+  <div>
+    <button class="btn" formaction="{{ url_for('erp.payslip_print') }}" formmethod="get" formtarget="_blank" {{ 'disabled' if not rows }}>체크한 것 인쇄</button>
+    <button class="btn" formaction="{{ url_for('erp.payslip_export') }}" {{ 'disabled' if not rows }}>체크한 것 JPG로 받기</button>
+    <button class="btn primary" data-send="1" {{ 'disabled' if not ready or not rows }}>체크한 직원에게 보내기</button>
+  </div>
+</div>
+<div class="bulkdel payslip-del" data-bulkdel data-auto data-form="payslip-del-form" data-scope="#payslip-table" data-check="input[name=ids]" hidden>
+  <button type="button" class="btn small danger bd-open" tabindex="-1">체크한 <span class="bd-count">0</span>장 삭제</button>
+  <span class="bd-ask" hidden><b class="warn">정말 지울까요? 마우스로 눌러야 지워집니다.</b>
+    <button type="button" class="btn small danger bd-yes" tabindex="-1">삭제하기</button>
+    <button type="button" class="btn small bd-no">취소</button></span>
+</div>
+{% if missing %}<p class="warn small">이 달 명세서가 아직 없는 재직 직원: {{ missing | map(attribute='name') | join(', ') }}</p>{% endif %}
+<table class="grid payslips" id="payslip-table">
+  <tr><th><input type="checkbox" id="check-all" title="모두 체크 / 해제"></th><th>미리보기</th><th>파일</th><th>직원</th><th>받는 메일</th><th>보낸 시각</th><th></th></tr>
+  {% for p in rows %}
+  <tr class="{{ 'done' if p.sent_at }}">
+    <td><input type="checkbox" name="ids" value="{{ p.id }}" class="{{ 'unsent' if not p.sent_at and p.employee_id and p.emp_email }}"></td>
+    <td>{% if p.mime.startswith('image/') %}<a href="{{ url_for('erp.payslip_file', pid=p.id) }}" target="_blank"><img class="payslip-thumb" src="{{ url_for('erp.payslip_file', pid=p.id) }}" alt=""></a>
+        {% else %}<a href="{{ url_for('erp.payslip_file', pid=p.id) }}" target="_blank">PDF 보기</a>{% endif %}</td>
+    <td>{{ p.filename }}{% if p.net is not none %}<br><b>실지급 {{ p.net | won }}원</b>{% endif %}<br><span class="muted small">{% if p.source %}{{ p.source }} · {% endif %}{{ (p.size / 1024) | round | int }}KB · {{ p.uploaded_at }}</span></td>
+    <td>
+      <select form="assign-{{ p.id }}" name="employee_id" onchange="this.form.submit()" class="{{ 'warn-select' if not p.employee_id }}">
+        <option value="">— 직원 고르기 —</option>
+        {% for e in emps %}<option value="{{ e.id }}" {{ 'selected' if e.id == p.employee_id }}>{{ e.name }}{% if e.dept %} ({{ e.dept }}){% endif %}{% if e.leave_date %} · 퇴사{% endif %}</option>{% endfor %}
+      </select>
+      {% if p.employee_id in dup %}<div class="warn small">같은 직원에게 두 장 이상 있습니다</div>{% endif %}
+    </td>
+    <td>{% if p.emp_email %}{{ p.emp_email }} <a class="small muted" href="{{ url_for('erp.employee_form', eid=p.employee_id) }}" data-popup data-size="emp" title="직원 정보에서 고치기">고치기</a>
+        {% elif p.employee_id %}<input type="email" name="email" form="email-{{ p.id }}" placeholder="메일 주소 입력" class="email-input" required>
+        <button class="btn small" form="email-{{ p.id }}">저장</button>{% endif %}</td>
+    <td>{% if p.sent_at %}<span class="badge ok-badge">보냄</span> {{ p.sent_at }}<div class="muted small">{{ p.sent_to }}</div>
+        {% elif p.error %}<span class="badge warn-badge">실패</span><div class="warn small err-text">{{ p.error }}</div>
+        {% else %}<span class="badge warn-badge">안 보냄</span>{% endif %}</td>
+    <td class="actions">
+      {% if p.employee_id and p.emp_email %}<a class="btn small" href="{{ url_for('erp.payslip_preview', pid=p.id) }}" data-popup>{{ '다시 보내기' if p.sent_at else '확인 후 보내기' }}</a>{% endif %}
+      <a class="btn small" href="{{ url_for('erp.payslip_download_jpg', pid=p.id) }}">JPG</a>
+      <a class="btn small" href="{{ url_for('erp.payslip_print', ids=p.id) }}" target="_blank">인쇄</a>
+      <button class="btn small danger" form="del-{{ p.id }}" tabindex="-1" onclick="if (!event.detail) event.preventDefault()" title="마우스로만 눌립니다">삭제</button>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">이 달에 올린 급여명세서가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+</form>
+<form method="post" action="{{ url_for('erp.payslips_delete') }}" id="payslip-del-form"><input type="hidden" name="month" value="{{ month }}"></form>
+{% for p in rows %}
+<form method="post" action="{{ url_for('erp.payslip_assign', pid=p.id) }}" id="assign-{{ p.id }}" hidden></form>
+{% if p.employee_id %}<form method="post" action="{{ url_for('erp.employee_email', eid=p.employee_id) }}" id="email-{{ p.id }}" hidden><input type="hidden" name="month" value="{{ month }}"></form>{% endif %}
+<form method="post" action="{{ url_for('erp.payslip_delete', pid=p.id) }}" id="del-{{ p.id }}" hidden
+      onsubmit="return confirm('{{ p.filename }} 을(를) 지울까요?')"></form>
+{% endfor %}
+
+<details class="panel">
+  <summary><b>메일 제목·본문 양식</b> <span class="muted small">{{ co.payslip_subject }}</span></summary>
+  <form method="post" action="{{ url_for('erp.payslip_template') }}">
+    <input type="hidden" name="month" value="{{ month }}">
+    <p class="muted small">쓸 수 있는 칸: {이름} {년} {월} {부서} {직급} {회사명}</p>
+    <div class="form-grid">
+      <label class="wide">제목 <input name="payslip_subject" value="{{ co.payslip_subject }}"></label>
+      <label class="wide">본문 <textarea name="payslip_body" rows="6">{{ co.payslip_body }}</textarea></label>
+    </div>
+    <button class="btn">양식 저장</button>
+  </form>
+</details>
+<script>
+document.getElementById('check-all')?.addEventListener('change', e => {
+  document.querySelectorAll('input[name=ids]').forEach(c => c.checked = e.target.checked);
+});
+</script>
+{% endblock %}

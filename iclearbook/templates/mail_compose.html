@@ -1,0 +1,33 @@
+{% extends "popup.html" if popup else "base.html" %}
+{% block title %}메일 보내기{% endblock %}
+{% block content %}
+{% if popup %}<div class="popup-head is-mail"><h1>{{ st.client_name }} · {{ st.period_start[:7] }} 거래명세서 메일{% if st.pb %} <small>(판매박사 전표 {{ st.issue_date }})</small>{% endif %}</h1></div>
+<p class="muted">아직 보내지 않았습니다. 받는 사람·제목·본문·첨부를 확인하고 <b>[보내기]</b> → 확인 창에서 <b>[확인]</b>을 눌러야 보내집니다.</p>
+{% else %}<div class="head-row">
+  <h1>{{ st.client_name }} · {{ st.period_start[:7] }} 거래명세서 메일{% if st.pb %} <small class="muted">(판매박사 전표 {{ st.issue_date }})</small>{% endif %}</h1>
+  <a class="btn" href="{{ url_for('main.mail_list', month=st.period_start[:7]) }}">← 목록</a>
+</div>{% endif %}
+<form method="post" class="panel" onsubmit="return confirm(this.to.value + ' 로 보낼까요?')">
+  {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+  {% if popup %}<input type="hidden" name="popup" value="1">{% endif %}
+  <div class="form-grid">
+    <label class="wide">받는 사람<input name="to" type="email" value="{{ to }}" required></label>
+    {% if not st.email %}<label class="check wide"><input type="checkbox" name="save_email" value="1" checked> 이 주소를 거래처 메일로 저장</label>{% endif %}
+    <label class="wide">제목<input name="subject" value="{{ subject }}" required></label>
+    <label class="wide">본문<textarea name="body" rows="9">{{ body }}</textarea></label>
+  </div>
+  <p>첨부: {% for name, n in files %}<a href="{{ pdf_url }}?page={{ n }}" target="_blank">{{ '📄' if name.endswith('.pdf') else ('📊' if name.endswith('.xlsx') else '🖼') }} {{ name }}</a>{{ ', ' if not loop.last }}{% endfor %}
+    <span class="muted">(눌러서 미리 보기 · 형식은 설정 → 메일 발송 설정에서 바꿈)</span></p>
+  <button class="btn primary">보내기</button>
+  {% if popup %}<button type="button" class="btn" onclick="parent.postMessage({type: 'icb-close'}, '*')">닫기 (안 보냄)</button>{% endif %}
+  <span class="muted">여기서 고친 제목·본문은 이번 메일에만 쓰입니다. 기본 양식은 설정에서 바꿉니다.</span>
+</form>
+{% if logs %}
+<h2>보낸 기록</h2>
+<table class="grid">
+  <tr><th>시각</th><th>받는 사람</th><th>제목</th><th>결과</th></tr>
+  {% for l in logs %}<tr><td>{{ l.sent_at }}</td><td>{{ l.to_addr }}</td><td>{{ l.subject }}</td>
+    <td>{% if l.ok %}<span class="badge ok-badge">성공</span>{% else %}<span class="warn">실패: {{ l.error }}</span>{% endif %}</td></tr>{% endfor %}
+</table>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,134 @@
+{% set t = rec.title %}
+{% set en = t == '영문 재직증명서' %}
+<!doctype html>
+<html lang="{{ 'en' if en else 'ko' }}"><head><meta charset="utf-8"><title>{{ t }} · {{ e.name }}</title>
+<style>
+@page { size: A4; margin: 18mm; }
+body { font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: #111; }
+.doc { width: 170mm; margin: 0 auto; }
+.no { font-size: 13px; min-height: 16px; }
+h1 { text-align: center; font-size: 30px; letter-spacing: {{ '2px' if en or t|length > 6 else '16px' }}; margin: 12mm 0 10mm; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 7mm; }
+th, td { border: 1px solid #333; padding: 8px 10px; font-size: 14px; }
+th { background: #f2f2f2; width: 28mm; font-weight: 600; text-align: center; }
+.sec { width: 9mm; letter-spacing: 0; }
+.num { text-align: right; }
+.say { text-align: center; font-size: 17px; margin: 14mm 0 10mm; line-height: 1.8; }
+.date { text-align: center; font-size: 16px; margin-bottom: 12mm; }
+.co { text-align: center; font-size: 18px; line-height: 2; }
+.co .ceo { position: relative; display: inline-block; }
+.co img { position: absolute; right: -16mm; top: -6mm; width: 20mm; opacity: .9; }
+.sign { text-align: right; font-size: 17px; line-height: 2.2; margin-right: 10mm; }
+.to { font-size: 19px; font-weight: 700; margin-top: 14mm; }
+.en p { font-size: 15px; line-height: 1.9; }
+.plate { position: relative; width: max-content; max-width: 120mm; margin: 0 auto; }
+.plate-img { display: block; max-width: 120mm; max-height: 40mm; }
+.plate-seal { position: absolute; right: -10mm; top: 50%; transform: translateY(-50%); width: 24mm; opacity: .9; }
+.noprint { text-align: center; margin: 10px; }
+@media print { .noprint { display: none; } }
+</style></head>
+<body>
+<div class="noprint"><button onclick="print()">인쇄 / PDF로 저장</button></div>
+{% set rrn = e.rrn_front ~ ('-*******' if e.rrn_front else '') %}
+{% set period = (rec.abs_from or '') ~ ' ~ ' ~ (rec.abs_to or '') %}
+<div class="doc">
+{% if en %}
+  {# ---------- 영문 재직증명서 ---------- #}
+  <div class="no">No. {{ rec.no | replace('제 ', '') | replace(' 호', '') }}</div>
+  <h1>CERTIFICATE OF EMPLOYMENT</h1>
+  <table>
+    <tr><th>Name</th><td>{{ rec.name_en or e.name }}</td></tr>
+    <tr><th>Date of Birth</th><td>{% if e.rrn_front %}{{ ymd(('19' if e.rrn_front[:2] > rec.d[2:4] else '20') ~ e.rrn_front[:2] ~ '-' ~ e.rrn_front[2:4] ~ '-' ~ e.rrn_front[4:6], true) }}{% endif %}</td></tr>
+    <tr><th>Company</th><td>{{ co.company_name }}</td></tr>
+    <tr><th>Department</th><td>{{ e.dept }}</td></tr>
+    <tr><th>Position</th><td>{{ rec.position_en or e.position }}</td></tr>
+    <tr><th>Period</th><td>{{ ymd(e.hire_date, true) }} ~ Present</td></tr>
+    <tr><th>Purpose</th><td>{{ rec.purpose }}</td></tr>
+  </table>
+  <div class="en"><p>This is to certify that the person named above has been employed by our company as stated above.</p></div>
+  <p class="date">{{ ymd(rec.d, true) }}</p>
+  <div class="co">
+    <div>{{ co.company_address }}</div>
+    <div><b>{{ co.company_name }}</b></div>
+    <div class="ceo">CEO {{ co.company_ceo }} (Seal){% if has_stamp %}<img src="{{ url_for('main.stamp_image') }}" alt="">{% endif %}</div>
+  </div>
+{% elif is_form %}
+  {# ---------- 직원이 내는 신청서 ---------- #}
+  <h1>{{ t }}</h1>
+  <table>
+    <tr><th>성 명</th><td>{{ e.name }}</td><th>주민등록번호</th><td>{{ rrn }}</td></tr>
+    <tr><th>부 서</th><td>{{ e.dept }}</td><th>직 위</th><td>{{ e.position }}</td></tr>
+    <tr><th>입 사 일</th><td>{{ e.hire_date }}</td><th>연 락 처</th><td>{{ e.mobile }}</td></tr>
+    {% if t == '사직서' %}
+    <tr><th>퇴직 희망일</th><td colspan="3">{{ ymd(rec.wish_date) }}</td></tr>
+    {% else %}
+    <tr><th>휴직 종류</th><td colspan="3">{{ rec.abs_type }}</td></tr>
+    <tr><th>휴직 기간</th><td colspan="3">{{ ymd(rec.abs_from) }} ~ {{ ymd(rec.abs_to) }}</td></tr>
+    {% if t == '복직 신청서' %}<tr><th>복직 희망일</th><td colspan="3">{{ ymd(rec.wish_date) }}</td></tr>{% endif %}
+    {% endif %}
+    <tr><th>사 유</th><td colspan="3" style="height:30mm;vertical-align:top">{{ rec.reason }}</td></tr>
+  </table>
+  <p class="say">{% if t == '사직서' %}위와 같은 사유로 사직하고자 하오니 허락하여 주시기 바랍니다.{% elif t == '휴직 신청서' %}위와 같이 휴직하고자 하오니 허락하여 주시기 바랍니다.{% else %}위와 같이 휴직 기간이 끝나 복직하고자 하오니 허락하여 주시기 바랍니다.{% endif %}</p>
+  <p class="date">{{ ymd(rec.d) }}</p>
+  <div class="sign">신청인 &nbsp; {{ e.name }} &nbsp; (서명 또는 인)</div>
+  <div class="to">{{ co.company_name }} 대표이사 귀하</div>
+{% else %}
+  {# ---------- 회사가 발급하는 증명서 ---------- #}
+  <div class="no">{{ rec.no }}</div>
+  <h1>{{ t | replace(' (맞벌이 증빙)', '') }}</h1>
+  <table>
+    <tr><th rowspan="2" class="sec">인<br>적<br>사<br>항</th><th>성 명</th><td>{{ e.name }}</td><th>주민등록번호</th><td>{{ rrn }}</td></tr>
+    <tr><th>주 소</th><td colspan="3">{{ e.address }}</td></tr>
+  </table>
+  <table>
+    <tr><th rowspan="4" class="sec">{{ '경<br>력<br>사<br>항' | safe if t in ('경력증명서', '퇴직증명서') else '재<br>직<br>사<br>항' | safe }}</th>
+        <th>회 사 명</th><td>{{ co.company_name }}</td><th>사업자번호</th><td>{{ co.company_biz_no }}</td></tr>
+    <tr><th>부서 / 직위</th><td>{{ e.dept }}{% if e.dept and e.position %} / {% endif %}{{ e.position }}</td><th>{{ '고용 형태' if t.startswith('근무확인서') else '담당 업무' }}</th><td>{{ (e.emp_type or '정규직') if t.startswith('근무확인서') else e.job }}</td></tr>
+    <tr><th>{{ '근무 기간' if t in ('경력증명서', '퇴직증명서') else '재직 기간' }}</th>
+        <td colspan="3">{{ e.hire_date }} ~ {{ e.leave_date if t in ('경력증명서', '퇴직증명서') and e.leave_date else '현재' }}{% if tenure %} ({{ tenure }}){% endif %}</td></tr>
+    <tr><th>소 재 지</th><td colspan="3">{{ co.company_address }}{% if co.company_phone %} (전화 {{ co.company_phone }}){% endif %}</td></tr>
+  </table>
+  {% if t == '퇴직증명서' %}<table><tr><th>퇴직 사유</th><td>{{ rec.leave_reason }}</td></tr></table>{% endif %}
+  {% if t.startswith('근무확인서') %}
+  <table>
+    <tr><th>근무 요일</th><td>{{ rec.work_days }}</td><th>근무 시간</th><td>{{ rec.work_hours }}</td></tr>
+  </table>
+  {% endif %}
+  {% if rec.abs_from %}
+  <table>
+    <tr><th>{{ '휴가 종류' if t == '출산전후휴가 확인서' else '휴직 종류' }}</th><td>{{ rec.abs_type }}</td><th>기 간</th><td>{{ ymd(rec.abs_from) }} ~ {{ ymd(rec.abs_to) if rec.abs_to else '' }}</td></tr>
+    {% if rec.child_name or rec.child_birth %}<tr><th>자녀 이름</th><td>{{ rec.child_name }}</td><th>{{ '출산(예정)일' if t == '출산전후휴가 확인서' else '자녀 생년월일' }}</th><td>{{ ymd(rec.child_birth) }}</td></tr>{% endif %}
+  </table>
+  {% endif %}
+  {% if pay %}
+  <table>
+    <tr><th>귀속 월</th><th>지급액</th><th>공제액</th><th>실지급액</th></tr>
+    {% for p in pay %}<tr><td style="text-align:center">{{ p.month[:4] }}년 {{ p.month[5:] | int }}월</td>
+      <td class="num">{{ p.gross | won if p.gross is not none }}</td><td class="num">{{ p.deduction | won if p.deduction is not none }}</td><td class="num">{{ p.net | won if p.net is not none }}</td></tr>{% endfor %}
+    <tr><th>합 계</th><td class="num"><b>{{ total.gross | won }}</b></td><td class="num">{{ total.deduction | won }}</td><td class="num"><b>{{ total.net | won }}</b></td></tr>
+  </table>
+  {% endif %}
+  <table>
+    <tr><th>용 도</th><td>{{ rec.purpose }}</td><th>제 출 처</th><td>{{ rec.submit_to }}</td></tr>
+  </table>
+  <p class="say">위와 같이
+    {%- if t == '재직증명서' %} 재직하고 있음을
+    {%- elif t == '경력증명서' %} 근무하였음을
+    {%- elif t == '퇴직증명서' %} 퇴직하였음을
+    {%- elif t.startswith('근무확인서') %} 재직하며 근무하고 있음을
+    {%- elif t == '급여(소득)증명서' %} 급여를 지급하였음을
+    {%- elif t == '출산전후휴가 확인서' %} 출산전후휴가 중(예정)임을
+    {%- else %} {{ rec.abs_type }} 중임을{% endif %} 증명합니다.</p>
+  <p class="date">{{ ymd(rec.d) }}</p>
+  {% if has_plate %}
+  <div class="plate"><img class="plate-img" src="{{ url_for('main.nameplate_image') }}" alt="명판">
+    {% if has_stamp %}<img class="plate-seal" src="{{ url_for('main.stamp_image') }}" alt="인감">{% endif %}</div>
+  {% else %}
+  <div class="co">
+    <div><b>{{ co.company_name }}</b></div>
+    <div class="ceo">대표이사 {{ co.company_ceo }} (인){% if has_stamp %}<img src="{{ url_for('main.stamp_image') }}" alt="">{% endif %}</div>
+  </div>
+  {% endif %}
+{% endif %}
+</div>
+</body></html>

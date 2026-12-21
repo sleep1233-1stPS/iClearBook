@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ client.name }} 단가{% endblock %}
+{% block content %}
+{% set tab = 'prices' %}{% include "_client_tabs.html" %}
+
+<h2 id="presets">단가 프리셋</h2>
+<p class="muted">작업을 명세서로 옮길 때 고르는 품목·단위·단가 묶음입니다.
+  <b>재단</b>에는 부위별 재단비(반팔상의, 하의 등), <b>유니폼</b>에는 세트(반팔세트 = 반팔상의 + 하의, 단가 자동 합산),
+  <b>부속</b>에는 주머니·지퍼처럼 붙으면 더해지는 추가금을 넣어 두세요.</p>
+<form method="post" action="{{ url_for('main.preset_copy', cid=client.id) }}" class="filters">
+  <select name="source">
+    <option value="common">공통 프리셋</option>
+    {% for o in others %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}
+  </select>
+  <button class="btn">에서 프리셋 복사해 오기</button>
+</form>
+{% set client_id = client.id %}
+{% include "_preset_table.html" %}
+
+{% endblock %}

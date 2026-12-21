@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}거래처{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>거래처</h1>
+  <div><a class="btn" href="{{ url_for('main.common_presets') }}">공통 프리셋</a>
+  <a class="btn primary" href="{{ url_for('main.client_new') }}">+ 거래처 추가</a></div>
+</div>
+<form class="filters" method="get">
+  <input name="q" value="{{ q }}" placeholder="상호 검색">
+  <button class="btn">검색</button>
+</form>
+<table class="grid">
+  <tr><th>상호</th><th>사업자번호</th><th>대표자</th><th>메일</th><th class="num">단가 프리셋</th><th class="num">작업</th></tr>
+  {% for c in clients %}
+  <tr>
+    <td><a href="{{ url_for('main.client_detail', cid=c.id) }}">{{ c.name }}</a></td>
+    <td>{{ c.biz_no }}</td><td>{{ c.ceo }}</td><td>{{ c.email }}</td>
+    <td class="num">{% if c.preset_count %}{{ c.preset_count }}{% else %}<span class="warn">없음</span>{% endif %}</td>
+    <td class="num">{{ c.work_count }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">거래처가 없습니다. 작업일지를 불러오면 업체(원청) 이름으로 자동 등록됩니다.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

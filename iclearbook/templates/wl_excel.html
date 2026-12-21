@@ -1,0 +1,18 @@
+{% extends wl_layout %}
+{% block title %}엑셀 작업일지 불러오기{% endblock %}
+{% block content %}
+{% set wl_tab = 'excel' %}
+{% include "_wl_tabs.html" %}
+<div class="panel">
+  <h2>엑셀 작업일지 불러오기</h2>
+  <p>회사 작업일지 엑셀(시트 "생산 작업 이력")을 골라 넣으면, 그 안의 작업이 작업일지 목록에 들어가고 직원들이 이어서 고치거나 새로 쓸 수 있어요.</p>
+  <ul class="muted small">
+    <li>같은 파일을 다시 불러와도 두 번 들어가지 않아요. 이미 있는 작업은 건너뛰어서 직원이 고친 내용을 덮어쓰지 않아요.</li>
+    <li>관리자 PC는 자동 가져오기로 받아 가요. 관리자 PC가 같은 엑셀을 예전에 불러왔다면 같은 작업을 찾아 하나로 합쳐서 두 번 생기지 않아요.</li>
+  </ul>
+  <form method="post" enctype="multipart/form-data" class="inline-form">
+    <input type="file" name="file" accept=".xlsx,.xlsm,.xls" required>
+    <button class="btn primary">불러오기</button>
+  </form>
+</div>
+{% endblock %}

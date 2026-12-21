@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ client.name }}{% endblock %}
+{% block content %}
+{% set tab = 'info' %}{% include "_client_tabs.html" %}
+
+<div class="panel">
+  <h2>거래처 정보 {% if not client.biz_no %}<span class="warn small">(사업자번호 미입력 — 세금계산서에 필요)</span>{% endif %}</h2>
+  <form method="post">
+    {% include "_client_fields.html" %}
+    <button class="btn primary">저장</button>
+  </form>
+  <form method="post" action="{{ url_for('main.client_delete', cid=client.id) }}" class="inline right" id="del-form"
+        onsubmit="return false">
+    <button type="button" class="btn danger" id="del-open" tabindex="-1">거래처 삭제</button>
+    <span id="del-ask" hidden><b class="warn">정말 삭제할까요? 마우스로 눌러야 지워집니다.</b>
+      <button type="button" class="btn danger" id="del-yes" tabindex="-1">삭제</button>
+      <button type="button" class="btn" id="del-no">취소</button></span>
+  </form>
+<script>
+(function () {
+  // 실수로 지우지 않게: 키보드(Enter·Space)로는 안 되고 마우스로 두 번(삭제 → 삭제) 눌러야 지워진다
+  const f = document.getElementById('del-form'), ask = document.getElementById('del-ask');
+  const mouse = e => e.detail > 0 && e.isTrusted;
+  document.getElementById('del-open').addEventListener('click', e => { if (mouse(e)) ask.hidden = false; });
+  document.getElementById('del-no').addEventListener('click', () => { ask.hidden = true; });
+  document.getElementById('del-yes').addEventListener('click', e => { if (mouse(e)) HTMLFormElement.prototype.submit.call(f); });
+  f.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); });
+})();
+</script>
+</div>
+
+{% endblock %}

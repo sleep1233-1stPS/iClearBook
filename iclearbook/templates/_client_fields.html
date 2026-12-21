@@ -1,0 +1,26 @@
+<div class="form-grid">
+  <label>상호 *<input name="name" value="{{ client.name or '' }}" required></label>
+  <label>사업자번호<input name="biz_no" value="{{ client.biz_no or '' }}" placeholder="000-00-00000"></label>
+  <label>대표자<input name="ceo" value="{{ client.ceo or '' }}"></label>
+  <label class="newrow">업태<input name="biz_type" value="{{ client.biz_type or '' }}" placeholder="예: 제조업, 도매"></label>
+  <label>종목<input name="biz_item" value="{{ client.biz_item or '' }}"></label>
+  <label class="newrow">대표전화<input name="phone" value="{{ client.phone or '' }}"></label>
+  <label>팩스<input name="fax" value="{{ client.fax or '' }}"></label>
+  <label>휴대폰<input name="mobile" value="{{ client.mobile or '' }}"></label>
+  <label class="newrow">담당자<input name="contact" value="{{ client.contact or '' }}"></label>
+  <label>명세서 받을 메일<input name="email" type="email" value="{{ client.email or '' }}"></label>
+  <label class="wide check-line"><input type="checkbox" name="mail_excel" value="1" {{ 'checked' if client.mail_excel }}>
+    거래명세서 메일 보낼 때 <b>엑셀 파일(.xlsx)</b>도 같이 붙이기 <span class="muted">(엑셀로 달라는 업체만 체크)</span></label>
+  <div class="wide overdue-box {{ 'on' if client.long_overdue }}">
+    <label class="check-line"><input type="checkbox" name="long_overdue" value="1" {{ 'checked' if client.long_overdue }}>
+      <b>❗ 장기미수 (관리대상)</b> <span class="muted">체크하면 거래처 목록·미수금 화면에 색과 ❗ 표시</span></label>
+    <label>현재 상황 메모 <textarea name="overdue_note" rows="2" placeholder="예: 12/10 통화 — 1월 말까지 절반 입금 약속">{{ client.overdue_note or '' }}</textarea></label>
+  </div>
+  <label class="wide">주소<input name="address" value="{{ client.address or '' }}"></label>
+  <label class="wide">통장에 찍히는 입금자명 <span class="muted">(상호와 다를 때, 쉼표로 여러 개. 예: 홍길동, 가나스포츠(주))</span>
+    <input name="payer_names" value="{{ client.payer_names or '' }}"></label>
+  <label title="프로그램 쓰기 전 남은 미수"><span>기초 미수금 <span class="muted">(쓰기 전 남은 미수)</span></span>
+    <input name="opening_balance" class="num same-h" value="{{ (client.opening_balance or 0) | won }}"></label>
+  <label>기초 미수금 기준일<input type="date" class="same-h" name="opening_date" value="{{ client.opening_date or '' }}"></label>
+  <label class="wide">메모사항 <span class="muted">(거래처 화면 위 메모 칸과 같은 내용)</span><textarea name="memo" rows="5">{{ client.memo or '' }}</textarea></label>
+</div>

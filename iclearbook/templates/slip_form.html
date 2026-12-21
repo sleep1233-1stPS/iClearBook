@@ -1,0 +1,306 @@
+{% extends "popup.html" if popup else "base.html" %}
+{% block title %}{{ client.name }} {{ kind }} 입력{% endblock %}
+{% block content %}
+{% if not popup %}{% set tab = 'slip' %}{% include "_client_tabs.html" %}{% endif %}
+<div class="popup-head {{ 'is-sale' if kind == '판매' else 'is-buy' }}">
+  <h1>{{ '판매 (매출) 전표' if kind == '판매' else '구매 (매입) 전표' }} {{ '수정' if edit else '작성' }}{% if edit and edit.pb %} (판매박사 전표){% endif %}</h1>
+  <span>{{ client.name }}</span>
+  <button type="button" class="btn" id="open-prev">📋 이전 전표 불러오기</button>
+</div>
+<details class="help"><summary>입력 도움말</summary>
+  {% if kind == '판매' %}판매 전표는 확정된 거래명세서로 저장되어 원장·미수금에 바로 들어가고, 인쇄·PDF·메일을 보낼 수 있습니다.
+  {% else %}구매 전표는 이 거래처에서 사 온 것(매입)으로 저장되어 원장 잔액에서 빠집니다. 우리가 준 돈은 수금·지불 창의 "지불"로 기록하세요.{% endif %}
+  위쪽 <b>빠른 입력</b> 줄에 품명·규격·수량·단위·단가를 적고 <b>Enter</b>(또는 [추가])를 누르면 아래 목록에 한 줄씩 들어갑니다.
+  규격 칸의 ▾ 를 누르거나 글자를 치면 단가 프리셋 목록이 나오고, 고르면 단위·단가가 채워집니다.
+  엑셀에서 여러 칸을 복사해 아래 목록에 붙여 넣으면 칸·줄을 나눠 <b>품명 → 규격 → 수량 → 단위 → 단가</b> 순서로 들어갑니다(서식은 무시).
+</details>
+{% if edit and edit.pb %}<p class="muted small">판매박사에서 가져온 전표입니다. 여기서 고친 내용은 판매박사 백업을 다시 가져와도 유지됩니다(판매박사 쪽은 바뀌지 않습니다).</p>{% endif %}
+<form method="post" id="slip">
+  <input type="hidden" name="kind" value="{{ kind }}">
+  {% if popup %}<input type="hidden" name="popup" value="1">{% endif %}
+  {% if edit %}<input type="hidden" name="edit_id" value="{{ edit.id }}">{% if edit.pb %}<input type="hidden" name="pb" value="1">{% endif %}{% endif %}
+  <div class="inline-fields panel">
+    <label>날짜 <input type="date" name="date" value="{{ form.get('date') or today_iso }}" required></label>
+    <label>부가세 <select name="vat_mode" id="vat_mode">
+      {% for v, label in [('', '별도 (10% 더함)'), ('없음', '없음'), ('포함', '단가에 포함')] %}
+      <option value="{{ v }}" {{ 'selected' if form.get('vat_mode', '') == v }}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <label class="grow">적요 <input name="memo" value="{{ form.get('memo', '') }}" placeholder="비워 두면 '첫 품명 외 N건'"></label>
+  </div>
+
+  <table class="grid slip-lines quick-add">
+    <tbody id="quick-body"><tr>
+      <td class="q-label">빠른 입력</td>
+      <td><input data-f="item_name" class="w-item" placeholder="품명" autocomplete="off"></td>
+      <td><div class="combo"><input data-f="spec" class="w-spec" placeholder="규격 ▾" autocomplete="off"><button type="button" class="combo-btn" tabindex="-1" title="단가 프리셋에서 고르기">▾</button></div></td>
+      <td><input data-f="qty" class="num w-num" placeholder="수량" inputmode="decimal"></td>
+      <td><input data-f="unit" list="unit-list" class="w-unit" placeholder="단위"></td>
+      <td><input data-f="unit_price" class="num w-num" placeholder="단가" inputmode="numeric"></td>
+      <td><button type="button" class="btn primary" id="q-add" title="Enter 를 눌러도 추가됩니다">추가 ↵</button></td>
+    </tr></tbody>
+  </table>
+  <div class="slip-scroll" id="slip-scroll">
+  <table class="grid slip-lines">
+    <tr><th>No</th><th>품명</th><th>규격</th><th class="num">수량</th><th>단위</th><th class="num">단가</th><th class="num">금액</th><th></th></tr>
+    <tbody id="slip-body">
+    {% for i in range(10) %}
+    <tr>
+      <td class="muted no">{{ loop.index }}</td>
+      <td><input name="item_name" class="w-item" autocomplete="off"></td>
+      <td><div class="combo"><input name="spec" class="w-spec" autocomplete="off"><button type="button" class="combo-btn" tabindex="-1" title="단가 프리셋에서 고르기">▾</button></div></td>
+      <td><input name="qty" class="num w-num" inputmode="decimal"></td>
+      <td><input name="unit" list="unit-list" class="w-unit"></td>
+      <td><input name="unit_price" class="num w-num" inputmode="numeric"></td>
+      <td class="num amt"></td>
+      <td><button type="button" class="btn small del" title="줄 비우기">✕</button></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+    <tr class="total"><td colspan="3"><button type="button" class="btn small" id="add-row">+ 줄 추가</button></td>
+      <td class="num" id="qty-sum"></td><td></td><td class="num">공급가<br>부가세<br>합계</td>
+      <td class="num"><span id="t-supply">0</span><br><span id="t-vat">0</span><br><b id="t-total">0</b></td><td></td></tr>
+  </table>
+  </div>
+  <div class="combo-list" id="combo-list" hidden></div>
+  <datalist id="unit-list">{% for u in UNITS + ['세트', '건', '식'] %}<option value="{{ u }}">{% endfor %}</datalist>
+
+  <p class="slip-actions">
+    <button class="btn primary" name="then" value="ledger">{{ '고친 내용 저장' if edit else '저장' }}</button>
+    {% if not edit %}<button class="btn" name="then" value="more">저장하고 계속 입력</button>{% endif %}
+    {% if kind == '판매' and not (edit and edit.pb) %}<button class="btn" name="then" value="print">저장하고 명세서 인쇄</button>{% endif %}
+    {% if popup %}<button type="button" class="btn" onclick="parent.postMessage({type: 'icb-close'}, '*')">닫기</button>
+    {% else %}<a class="btn" href="{{ url_for('main.client_ledger', cid=client.id) }}">취소</a>{% endif %}
+  </p>
+</form>
+
+<div class="prev-panel" id="prev-panel" hidden>
+  <div class="prev-head">
+    <b>이전 {{ kind }} 전표 불러오기</b>
+    <input type="search" id="prev-q" placeholder="다른 거래처 검색 (비우면 {{ client.name }})" autocomplete="off">
+    <button type="button" class="btn small" id="prev-close">닫기</button>
+  </div>
+  <div class="prev-list" id="prev-list"><p class="muted">불러오는 중...</p></div>
+  <div class="prev-detail" id="prev-detail"><p class="muted">위에서 전표를 고르면 품목이 여기에 나옵니다.</p></div>
+</div>
+
+<script>
+(function () {
+  const presets = {{ presets | tojson }};
+  const byName = Object.fromEntries(presets.map(p => [p.name, p]));
+  const body = document.getElementById('slip-body');
+  const num = v => parseFloat(String(v || '').replace(/,/g, '')) || 0;
+  const fld = (tr, k) => tr.querySelector(`[name=${k}],[data-f=${k}]`);
+  const fmt = n => Math.round(n).toLocaleString('ko-KR');
+  function recalc() {
+    let amount = 0, qsum = 0;
+    body.querySelectorAll('tr').forEach((tr, i) => {
+      tr.querySelector('.no').textContent = i + 1;
+      const q = num(tr.querySelector('[name=qty]').value), p = num(tr.querySelector('[name=unit_price]').value);
+      const a = Math.round(q * p);
+      tr.querySelector('.amt').textContent = a ? fmt(a) : '';
+      amount += a; qsum += q;
+    });
+    const mode = document.getElementById('vat_mode').value;
+    let supply = amount, vat = Math.floor(amount * 0.1);
+    if (mode === '없음') vat = 0;
+    if (mode === '포함') { supply = Math.round(amount / 1.1); vat = amount - supply; }
+    document.getElementById('t-supply').textContent = fmt(supply);
+    document.getElementById('t-vat').textContent = fmt(vat);
+    document.getElementById('t-total').textContent = fmt(supply + vat);
+    document.getElementById('qty-sum').textContent = qsum ? qsum.toLocaleString('ko-KR') : '';
+  }
+  function fill(input) {
+    const p = byName[input.value.trim()];
+    if (!p) return;
+    const tr = input.closest('tr');
+    const unit = tr.querySelector('[name=unit]'), price = tr.querySelector('[name=unit_price]');
+    if (!unit.value) unit.value = p.unit;
+    if (!price.value) price.value = p.unit_price.toLocaleString('ko-KR');
+    recalc();
+  }
+  body.addEventListener('input', e => { if (e.target.matches('[name=item_name],[name=spec]')) fill(e.target); recalc(); });
+  body.addEventListener('change', e => { if (e.target.matches('[name=item_name],[name=spec]')) fill(e.target); });
+  // ----- 품목 표: 엑셀 틀 고정처럼 머리줄(No·품명…)과 합계 줄은 그대로, 품목 줄만 스크롤 -----
+  const scrollBox = document.getElementById('slip-scroll');
+  function fitScroll() {  // 품목 10줄이 보이게, 창이 작으면 창에 맞춰 줄임 (바깥 스크롤 없이)
+    const actions = document.querySelector('.slip-actions');
+    const below = actions ? actions.offsetHeight + 28 : 60;
+    const head = scrollBox.querySelector('tr'), row = scrollBox.querySelector('#slip-body tr'),
+          total = scrollBox.querySelector('tr.total');
+    const tenRows = (head ? head.offsetHeight : 34) + (row ? row.offsetHeight : 35) * 10 + (total ? total.offsetHeight : 60) + 2;
+    const room = window.innerHeight - scrollBox.getBoundingClientRect().top - below;
+    scrollBox.style.maxHeight = Math.max(200, Math.min(tenRows, room)) + 'px';
+  }
+  fitScroll();
+  window.addEventListener('resize', fitScroll);
+  document.querySelector('details.help').addEventListener('toggle', fitScroll);
+  scrollBox.addEventListener('scroll', () => { document.getElementById('combo-list').hidden = true; });
+  document.getElementById('add-row').addEventListener('click', () => setTimeout(() => {
+    const last = document.getElementById('slip-body').lastElementChild;
+    if (last) last.scrollIntoView({block: 'nearest'});
+  }));
+
+  // ----- 규격 콤보: 단가 프리셋 고르기 -----
+  const clist = document.getElementById('combo-list');
+  let comboInput = null;
+  function openCombo(input, all) {
+    comboInput = input;
+    const q = all ? '' : input.value.trim();
+    const items = presets.filter(p => !q || p.name.includes(q) || (p.category || '').includes(q));
+    if (!items.length) { clist.hidden = true; return; }
+    clist.innerHTML = items.map(p => `<div class="combo-item" data-name="${p.name.replace(/"/g, '&quot;')}">
+      <b>${p.name}</b><span>${p.category} · ${p.unit} · ${Number(p.unit_price).toLocaleString('ko-KR')}원</span></div>`).join('');
+    const r = input.getBoundingClientRect();
+    clist.style.left = (r.left + window.scrollX) + 'px';
+    clist.style.top = (r.bottom + window.scrollY + 2) + 'px';
+    clist.style.minWidth = Math.max(r.width + 30, 260) + 'px';
+    clist.hidden = false;
+  }
+  function choose(name) {
+    const p = byName[name], tr = comboInput.closest('tr');
+    comboInput.value = name;
+    if (p) { fld(tr, 'unit').value = p.unit; fld(tr, 'unit_price').value = Number(p.unit_price).toLocaleString('ko-KR'); }
+    clist.hidden = true; recalc();
+    fld(tr, 'qty').focus();
+  }
+  clist.addEventListener('mousedown', e => { const it = e.target.closest('.combo-item'); if (it) { e.preventDefault(); choose(it.dataset.name); } });
+  const quick = document.getElementById('quick-body');
+  const SPEC = '[name=spec],[data-f=spec]';
+  [body, quick].forEach(el => {
+    el.addEventListener('focusin', e => { if (e.target.matches(SPEC)) openCombo(e.target, !e.target.value); });
+    el.addEventListener('focusout', e => { if (e.target.matches(SPEC)) setTimeout(() => clist.hidden = true, 150); });
+    el.addEventListener('input', e => { if (e.target.matches(SPEC)) openCombo(e.target, false); });
+    el.addEventListener('keydown', e => {
+      if (!e.target.matches(SPEC) || clist.hidden) return;
+      if (e.key === 'Escape') { clist.hidden = true; e.stopPropagation(); }
+      if (e.key === 'Enter') { const first = clist.querySelector('.combo-item'); if (first) { e.preventDefault(); e.stopImmediatePropagation(); choose(first.dataset.name); } }
+    });
+  });
+
+  // ----- 빠른 입력: 위 한 줄에 적고 Enter(또는 추가) → 아래 목록 빈 줄에 들어감 -----
+  function addQuick() {
+    const q = k => fld(quick, k);
+    if (!q('item_name').value.trim() && !q('spec').value.trim()) { q('item_name').focus(); return; }
+    let tr = [...body.querySelectorAll('tr')].find(r => [...r.querySelectorAll('input')].every(i => !i.value.trim()));
+    if (!tr) { document.getElementById('add-row').click(); tr = body.lastElementChild; }
+    ['item_name', 'spec', 'qty', 'unit', 'unit_price'].forEach(k => { tr.querySelector(`[name=${k}]`).value = q(k).value.trim(); });
+    tr.classList.add('just-added'); setTimeout(() => tr.classList.remove('just-added'), 900);
+    const box = document.getElementById('slip-scroll');
+    box.scrollTop = tr.offsetTop - box.clientHeight + tr.offsetHeight + 40;
+    ['spec', 'qty', 'unit', 'unit_price'].forEach(k => q(k).value = '');
+    recalc();
+    q('item_name').focus(); q('item_name').select();  // 같은 품명이면 Tab, 다른 품명이면 그냥 입력
+  }
+  quick.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addQuick(); } });
+  quick.addEventListener('input', e => {
+    if (e.target.matches('[data-f=unit_price]')) {
+      const v = e.target.value.replace(/[^0-9.]/g, '');
+      e.target.value = v ? Number(v).toLocaleString('ko-KR') : '';
+    }
+  });
+  quick.addEventListener('click', e => {
+    if (e.target.matches('.combo-btn')) { const inp = e.target.previousElementSibling; inp.focus(); openCombo(inp, true); }
+  });
+  document.getElementById('q-add').addEventListener('click', addQuick);
+
+  // ----- 엑셀에서 여러 칸 붙여넣기: 탭은 칸, 줄바꿈은 줄 -----
+  const COLS = ['item_name', 'spec', 'qty', 'unit', 'unit_price'];
+  body.addEventListener('paste', e => {
+    const text = (e.clipboardData || window.clipboardData).getData('text');
+    if (!text || !/[\t\n]/.test(text.replace(/\r?\n$/, ''))) return;  // 한 칸짜리는 그냥 붙여넣기 (서식은 원래 무시됨)
+    const start = COLS.indexOf(e.target.name);
+    if (start < 0) return;
+    e.preventDefault();
+    const rows = text.replace(/\r/g, '').replace(/\n+$/, '').split('\n').map(r => r.split('\t'));
+    let tr = e.target.closest('tr');
+    rows.forEach((cells, n) => {
+      if (n > 0) {
+        tr = tr.nextElementSibling;
+        if (!tr) { document.getElementById('add-row').click(); tr = body.lastElementChild; }
+      }
+      cells.forEach((v, k) => {
+        const name = COLS[start + k];
+        if (!name) return;
+        v = v.trim();
+        if (name === 'qty' || name === 'unit_price') v = v.replace(/[,원\s]/g, '');
+        tr.querySelector(`[name=${name}]`).value = name === 'unit_price' && v ? Number(v).toLocaleString('ko-KR') : v;
+      });
+    });
+    recalc();
+  });
+
+  body.addEventListener('click', e => {
+    if (e.target.matches('.combo-btn')) { const inp = e.target.previousElementSibling; inp.focus(); openCombo(inp, true); return; }
+    if (!e.target.matches('.del')) return;
+    e.target.closest('tr').querySelectorAll('input').forEach(i => i.value = ''); recalc();
+  });
+  document.getElementById('add-row').addEventListener('click', () => {
+    const tr = body.querySelector('tr').cloneNode(true);
+    tr.querySelectorAll('input').forEach(i => i.value = '');
+    tr.querySelector('.amt').textContent = '';
+    body.appendChild(tr); recalc();
+  });
+  document.getElementById('vat_mode').addEventListener('change', recalc);
+  recalc();
+
+  // ----- 이전 전표 불러오기 -----
+  const detail = document.getElementById('prev-detail');
+  const panel = document.getElementById('prev-panel'), plist = document.getElementById('prev-list'), pq = document.getElementById('prev-q');
+  const searchUrl = {{ url_for('main.slip_search') | tojson }}, cid = {{ client.id }}, kind = {{ kind | tojson }};
+  let slips = [], timer = null;
+  function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])); }
+  async function load() {
+    const q = pq.value.trim();
+    const res = await fetch(`${searchUrl}?kind=${encodeURIComponent(kind)}&cid=${cid}&q=${encodeURIComponent(q)}`);
+    slips = (await res.json()).slips;
+    plist.innerHTML = slips.length ? `<table class="grid prev-table">
+      <tr><th>날짜</th><th>업체명</th><th>품목</th><th></th></tr>
+      ${slips.map((s, i) => {
+        const first = s.lines[0] ? (s.lines[0].item_name || s.lines[0].spec) : '';
+        return `<tr data-i="${i}"><td>${esc(s.date)}</td><td>${esc(s.client)}</td>
+          <td>${esc(first)}${s.lines.length > 1 ? ` 외 ${s.lines.length - 1}건` : ''}</td>
+          <td><button type="button" class="btn small primary" data-load="${i}">불러오기</button></td></tr>`;
+      }).join('')}</table>` : '<p class="muted">전표가 없습니다.</p>';
+    detail.innerHTML = '<p class="muted">위에서 전표를 고르면 품목이 여기에 나옵니다.</p>';
+  }
+  document.getElementById('open-prev').addEventListener('click', () => { panel.hidden = false; pq.focus(); load(); });
+  document.getElementById('prev-close').addEventListener('click', () => panel.hidden = true);
+  pq.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); });
+  function showDetail(i) {
+    const s = slips[i];
+    plist.querySelectorAll('tr.sel').forEach(tr => tr.classList.remove('sel'));
+    const tr = plist.querySelector(`tr[data-i="${i}"]`); if (tr) tr.classList.add('sel');
+    detail.innerHTML = `<table class="grid prev-table">
+      <tr><th>품명</th><th>규격</th><th class="num">수량</th><th>단위</th><th class="num">단가</th><th class="num">금액</th></tr>
+      ${s.lines.map(l => `<tr><td>${esc(l.item_name)}</td><td>${esc(l.spec)}</td><td class="num">${l.qty}</td><td>${esc(l.unit)}</td>
+        <td class="num">${fmt(l.unit_price)}</td><td class="num">${fmt(l.qty * l.unit_price)}</td></tr>`).join('')}
+      <tr class="total"><td colspan="5">${esc(s.date)} ${esc(s.client)} · ${esc(s.title)}</td><td class="num">${fmt(s.total)}</td></tr>
+    </table>`;
+  }
+  plist.addEventListener('click', e => {
+    const i = e.target.dataset.load;
+    if (i === undefined) { const tr = e.target.closest('tr[data-i]'); if (tr) showDetail(+tr.dataset.i); return; }
+    const s = slips[+i];
+    fillLines(s.lines);
+    const vm = document.getElementById('vat_mode');
+    if (s.vat_mode !== null && s.vat_mode !== undefined) vm.value = s.vat_mode;
+    recalc();
+    panel.hidden = true;
+  });
+  function fillLines(lines) {
+    while (body.children.length < lines.length) document.getElementById('add-row').click();
+    body.querySelectorAll('tr').forEach((tr, n) => {
+      const l = lines[n] || {};
+      const price = String(l.unit_price ?? '').replace(/,/g, '');
+      tr.querySelector('[name=item_name]').value = l.item_name || '';
+      tr.querySelector('[name=spec]').value = l.spec || '';
+      tr.querySelector('[name=qty]').value = l.qty ?? '';
+      tr.querySelector('[name=unit]').value = l.unit || '';
+      tr.querySelector('[name=unit_price]').value = price !== '' && !isNaN(price) && +price ? Number(price).toLocaleString('ko-KR') : (l.unit_price || '');
+    });
+  }
+  const initLines = {{ (init_lines or []) | tojson }};
+  if (initLines.length) { fillLines(initLines); recalc(); }
+})();
+</script>
+{% endblock %}

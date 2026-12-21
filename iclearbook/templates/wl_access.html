@@ -1,0 +1,36 @@
+{% extends wl_layout %}
+{% block title %}작업일지 직원 접속{% endblock %}
+{% block content %}
+{% set wl_tab = 'access' %}
+{% include "_wl_tabs.html" %}
+{% if not wl_only %}
+<div class="panel">
+  <h2>다른 PC에서 작업일지 쓰기</h2>
+  <p>이 PC(서버)의 iClearBook 이 켜져 있으면, 같은 사무실 네트워크의 직원 PC에서 <b>작업일지 화면만</b> 열 수 있습니다.
+    직원 PC에는 아무것도 설치하지 않고, 아래 바로가기 파일만 바탕화면에 두면 됩니다. 거래처·장부·급여·설정 화면은 다른 PC에서 열리지 않습니다.</p>
+  <form method="post" class="access-form">
+    <label class="check-line"><input type="checkbox" name="staff_access" value="1" {{ 'checked' if on }}> <b>직원 PC 접속 허용</b></label>
+    <button class="btn primary">저장</button>
+    {% if on and not running_lan %}<span class="warn">저장됨. 프로그램을 껐다가(종료) 다시 켜야 적용됩니다.</span>
+    {% elif not on and running_lan %}<span class="warn">프로그램을 껐다가 다시 켜면 접속이 막힙니다.</span>
+    {% elif on %}<span class="ok-text">✓ 지금 직원 접속을 받고 있습니다.</span>{% endif %}
+  </form>
+</div>
+{% endif %}
+{% if on or wl_only %}
+<div class="panel">
+  <h2>직원 PC 준비</h2>
+  <ol class="steps">
+    <li>처음 한 번, 이 PC에서 프로그램을 다시 켤 때 <b>Windows 방화벽 허용</b> 창이 뜨면 <b>"개인 네트워크"에 체크하고 허용</b>을 눌러 주세요.</li>
+    <li>직원 PC 주소: <code class="big-url">http://{{ ip or host }}:{{ port }}/work/</code>
+      {% if ip %}<span class="muted small">(PC 이름으로도 됨: http://{{ host }}:{{ port }}/work/)</span>{% else %}<span class="warn small">이 PC의 네트워크 주소를 찾지 못해 PC 이름으로 적었습니다.</span>{% endif %}</li>
+    <li><a class="btn" href="{{ url_for('wl.launcher', ip=ip or host) }}">작업일지 바로가기 파일 내려받기 (작업일지.bat)</a>
+      → 이 파일을 USB·메신저로 직원 PC 바탕화면에 옮기고 더블클릭하면 작업일지가 프로그램처럼 따로 창으로 열립니다.</li>
+    <li>직원은 처음에 자기 이름을 고릅니다. 이름 목록은 {{ '작업일지 설정 › 직원·거래처 이름' if wl_only else 'ERP › 직원(퇴사자 제외)' }}입니다{% if not employees %} — <span class="warn">아직 등록된 직원이 없습니다</span>{% else %}: {{ employees | join(', ') }}{% endif %}.</li>
+  </ol>
+  <p class="muted small">이 PC를 끄거나 {{ '작업일지 서버 창을 닫으면' if wl_only else 'iClearBook 을 종료하면' }} 직원 PC에서도 작업일지가 열리지 않습니다.
+    주소의 숫자({{ ip }})는 공유기가 가끔 바꿀 수 있습니다. 직원 PC에서 안 열리면 이 화면의 주소가 바뀌었는지 확인하고 바로가기를 다시 내려받아 주세요
+    (공유기에서 이 PC 주소를 고정해 두면 바뀌지 않습니다).</p>
+</div>
+{% endif %}
+{% endblock %}

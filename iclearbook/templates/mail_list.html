@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}메일 발송{% endblock %}
+{% block content %}
+<h1>메일 발송 · {{ month }}</h1>
+<form class="filters" method="get">
+  <label>월 <select name="month" onchange="this.form.submit()">
+    {% for m in months %}<option {{ 'selected' if m == month }}>{{ m }}</option>{% endfor %}
+    {% if month not in months %}<option selected>{{ month }}</option>{% endif %}
+  </select></label>
+</form>
+{% if not ready %}<div class="flash error">보내는 메일 주소와 비밀번호가 없습니다. <a href="{{ url_for('main.settings') }}">설정</a>에서 먼저 입력해 주세요.</div>{% endif %}
+<p class="muted">확정된 명세서와 판매박사 판매 전표가 나옵니다. 안 보낸 것이 위에 있습니다. "확인 후 보내기"를 누르면 제목·본문·첨부를 보고 한 건씩 보냅니다.</p>
+<table class="grid">
+  <tr><th>거래처</th><th>전표일자</th><th>내용</th><th>받는 메일</th><th class="num">합계</th><th>보낸 시각</th><th></th></tr>
+  {% for d in items %}
+  <tr>
+    <td>{{ d.client }}{% if d.kind == 'pb' %} <span class="muted small">판매박사</span>{% endif %}</td>
+    <td>{{ d.date }}</td>
+    <td>{{ d.title }}</td>
+    <td>{% if d.email %}{{ d.email }}{% else %}<span class="warn">없음</span>{% endif %}</td>
+    <td class="num">{{ d.total | won }}</td>
+    <td>{% if d.sent_at %}<span class="badge ok-badge">보냄</span> {{ d.sent_at }}{% else %}<span class="badge warn-badge">안 보냄</span>{% endif %}</td>
+    <td class="actions">
+      <a class="btn small" href="{{ url_for('main.pb_print', pid=d.id) if d.kind == 'pb' else url_for('main.statement_print', sid=d.id) }}" target="_blank">인쇄</a>
+      <a class="btn small {{ '' if d.sent_at else 'primary' }}" data-popup href="{{ url_for('main.mail_compose_pb', pid=d.id) if d.kind == 'pb' else url_for('main.mail_compose', sid=d.id) }}">
+      {{ '다시 보내기' if d.sent_at else '확인 후 보내기' }}</a></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">이 달에 보낼 명세서가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

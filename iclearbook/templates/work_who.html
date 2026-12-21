@@ -1,0 +1,18 @@
+{% extends "work_base.html" %}
+{% block title %}작성자 고르기{% endblock %}
+{% block content %}
+<div class="panel work-who-panel">
+  <h1>누가 쓰나요?</h1>
+  {% if names %}
+  <form method="post">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="who-grid">
+      {% for n in names %}<button class="btn who-btn {{ 'on' if n == current }}" name="name" value="{{ n }}">{{ n }}</button>{% endfor %}
+    </div>
+  </form>
+  <p class="muted small">한 번 고르면 이 PC에서는 계속 기억합니다. 이름은 관리자 프로그램 ERP › 직원 목록에서 옵니다.</p>
+  {% else %}
+  <p class="warn">등록된 직원이 없습니다. 관리자 프로그램의 ERP › 직원에서 먼저 직원을 등록해 주세요.</p>
+  {% endif %}
+</div>
+{% endblock %}

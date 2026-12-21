@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}세금계산서{% endblock %}
+{% block content %}
+<h1>세금계산서 발급 · {{ month }}</h1>
+<form class="filters" method="get">
+  <label>월 <select name="month" onchange="this.form.submit()">
+    {% for m in months %}<option {{ 'selected' if m == month }}>{{ m }}</option>{% endfor %}
+    {% if month not in months %}<option selected>{{ month }}</option>{% endif %}
+  </select></label>
+  <a class="btn" href="https://www.hometax.go.kr" target="_blank" rel="noopener">홈택스 열기 ↗</a>
+  <a class="btn" href="{{ url_for('main.tax_summary') }}">분기·기간 집계</a>
+</form>
+<form id="ht-form" method="post" action="{{ url_for('main.tax_hometax') }}" class="ht-bar">
+  <input type="hidden" name="month" value="{{ month }}">
+  <b>홈택스 한 번에 발급</b>
+  <span class="muted">① 발급할 줄을 체크 → ② <b>엑셀 만들기</b> → ③ 홈택스 <b>전자(세금)계산서 → 발급 → 일괄발급</b>에 파일 올리고 인증서로 서명 → ④ 여기서 <b>발급 완료 표시</b></span>
+  <span class="ht-buttons">
+    <button class="btn primary" name="action" value="excel">② 홈택스 엑셀 만들기</button>
+    <button class="btn" name="action" value="mark" onclick="return confirm('체크한 명세서를 모두 발급 완료로 표시할까요? 홈택스에서 발급을 마친 뒤에 누르세요.')">④ 체크한 것 발급 완료 표시</button>
+  </span>
+</form>
+<p class="muted">확정된 명세서와 판매박사 판매 전표 기준입니다. 홈택스 → 전자(세금)계산서 발급에서 아래 값을 옮겨 적고 발급한 뒤 "발급 완료"를 눌러 표시하세요.
+  각 값 옆 📋 를 누르면 복사됩니다. 남은 발급: <b>{{ pending }}건</b></p>
+<table class="grid tax">
+  <tr><th><input type="checkbox" id="ht-all" title="모두 체크/해제"></th><th>거래처</th><th>사업자번호</th><th>대표자</th><th>이메일</th><th>작성일자</th><th>품목</th><th class="num">공급가액</th><th class="num">세액</th><th class="num">합계</th><th>발급</th></tr>
+  {% for d in items %}
+  {% set done = d.tax %}
+  <tr class="{{ 'done' if done }}">
+    <td>{% if not done %}<input type="checkbox" name="pick" form="ht-form" value="{{ d.kind }}:{{ d.id }}" {{ '' if d.problems else 'checked' }}>
+        {% if d.problems %}<br><small class="warn">{{ d.problems | join(', ') }}</small>{% endif %}{% endif %}</td>
+    <td>{{ d.client }} <button class="copy" data-v="{{ d.client }}">📋</button>{% if d.kind == 'pb' %} <span class="muted small">판매박사</span>{% endif %}</td>
+    <td>{% if d.biz_no %}{{ d.biz_no }} <button class="copy" data-v="{{ d.biz_no | replace('-', '') }}">📋</button>
+        {% else %}<a class="warn" href="{{ url_for('main.client_detail', cid=d.client_id) }}">입력 필요</a>{% endif %}</td>
+    <td>{{ d.ceo }}</td>
+    <td>{{ d.email }}{% if d.email %} <button class="copy" data-v="{{ d.email }}">📋</button>{% endif %}</td>
+    <td>{{ d.date }}</td>
+    <td>{{ d.item }} <button class="copy" data-v="{{ d.item }}">📋</button></td>
+    <td class="num">{{ d.supply | won }} <button class="copy" data-v="{{ d.supply }}">📋</button></td>
+    <td class="num">{{ d.vat | won }} <button class="copy" data-v="{{ d.vat }}">📋</button></td>
+    <td class="num"><b>{{ d.total | won }}</b></td>
+    <td>
+      {% if d.kind == 'pb' %}
+        {% if done %}<span class="badge ok-badge">{{ d.tax_mark }}</span>{% endif %}
+        <form method="post" action="{{ url_for('main.pb_marks', pid=d.id) }}" class="inline">
+          <input type="hidden" name="what" value="tax"><input type="hidden" name="on" value="{{ '0' if done else '1' }}">
+          <input type="hidden" name="back" value="{{ request.full_path }}">
+          <button class="btn small {{ '' if done else 'primary' }}">{{ '취소' if done else '발급 완료' }}</button></form>
+      {% elif done %}
+        <span class="badge ok-badge">발급 {{ d.tax_issued_at }}</span>{% if d.tax_approval_no %}<br><small>{{ d.tax_approval_no }}</small>{% endif %}
+        <form method="post" action="{{ url_for('main.tax_mark', sid=d.id) }}" class="inline">
+          <input type="hidden" name="action" value="undo"><button class="btn small">취소</button></form>
+      {% else %}
+        <form method="post" action="{{ url_for('main.tax_mark', sid=d.id) }}" class="tax-form">
+          <input type="date" name="issued_at" value="{{ d.date }}">
+          <input name="approval_no" placeholder="승인번호(선택)">
+          <button class="btn small primary">발급 완료</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="11" class="muted">이 달에 판매 전표가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+<script>
+document.querySelectorAll('button.copy').forEach(b => b.addEventListener('click', async e => {
+  e.preventDefault();
+  try { await navigator.clipboard.writeText(b.dataset.v); b.textContent = '✔'; setTimeout(() => b.textContent = '📋', 1200); }
+  catch (_) { prompt('복사해서 쓰세요', b.dataset.v); }
+}));
+document.getElementById('ht-all')?.addEventListener('change', e =>
+  document.querySelectorAll('input[name=pick]').forEach(c => c.checked = e.target.checked));
+</script>
+{% endblock %}

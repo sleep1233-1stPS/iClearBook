@@ -1,0 +1,14 @@
+{# 기준 목록 한 묶음: 값마다 ▲▼ 순서, ✕ 빼기(마우스로만) + 새 값 더하기 #}
+<ul class="opt-list">
+  {% for o in items %}
+  <li><span>{{ o.value }}</span>
+    <form method="post" action="{{ url_for('wl.option_move', oid=o.id, direction='up') }}" class="inline"><button class="opt-btn" title="위로" tabindex="-1">▲</button></form>
+    <form method="post" action="{{ url_for('wl.option_move', oid=o.id, direction='down') }}" class="inline"><button class="opt-btn" title="아래로" tabindex="-1">▼</button></form>
+    <form method="post" action="{{ url_for('wl.option_delete', oid=o.id) }}" class="inline opt-del"><button type="button" class="opt-btn danger" title="목록에서 빼기 (마우스로 두 번: ✕ → 빼기)" tabindex="-1">✕</button></form>
+  </li>
+  {% endfor %}
+</ul>
+<form method="post" action="{{ url_for('wl.option_add') }}" class="opt-add">
+  <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="parent" value="{{ parent }}">
+  <input name="value" placeholder="{{ placeholder or '새 이름 (쉼표로 여러 개)' }}"><button class="btn small">+ 더하기</button>
+</form>

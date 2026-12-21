@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}{{ client.name }} 원장{% endblock %}
+{% block content %}
+{% set tab = 'ledger' %}{% set pur = led.rows | selectattr('buy') | list or led.rows | selectattr('paid') | list %}{% include "_client_tabs.html" %}
+<form class="filters" method="get">
+  <label>기간 <input type="date" name="start" value="{{ start }}"> ~ <input type="date" name="end" value="{{ end }}"></label>
+  <button class="btn">보기</button>
+  <a class="btn" href="{{ url_for('main.client_ledger', cid=client.id) }}">전체</a>
+</form>
+<p class="muted">오래된 거래가 위, 최근 거래가 맨 아래입니다(위로 스크롤하면 이전 거래). 줄을 누르면 표 아래 <b>전표 내용</b> 칸에 품목과 <b>수정</b>·삭제 버튼이 나오고, 원장 줄이나 아래 전표 내용 칸을 <b>두 번 누르면(더블클릭) 바로 수정 창</b>이 열립니다. 구분 옆 <span class="mark mark-tax">전자</span>는 세금계산서 발급, <span class="mark mark-print">명세서</span>는 명세서 출력을 뜻합니다.</p>
+<div class="ledger-scroll" id="ledger-scroll">
+<table class="grid ledger">
+  <tr><th>날짜</th><th>구분</th><th>내용</th><th class="num">공급가</th><th class="num">부가세</th><th class="num">매출</th><th class="num">수금</th>{% if pur %}<th class="num">구매</th><th class="num">지불</th>{% endif %}<th class="num">잔액</th></tr>
+  {% if start %}<tr class="carry"><td>{{ start }}</td><td>이월</td><td>기간 전 잔액</td><td></td><td></td><td></td><td></td>{% if pur %}<td></td><td></td>{% endif %}<td class="num">{{ led.carry | won }}</td></tr>{% endif %}
+  {% for e in led.rows %}
+  {% set pickable = e.ref and e.ref[0] in ('statement', 'purchase', 'pb', 'receipt', 'payment', 'bank') %}
+  <tr class="{{ 'has-lines' if pickable }}" {% if pickable %}data-toggle="d-{{ e.ref[0] }}-{{ e.ref[1] }}"{% endif %}>
+    <td>{{ e.date if e.date != '0000-00-00' else '' }}</td>
+    <td class="kind-cell"><span class="badge {{ 'warn-badge' if e.kind in ('매출', '기초') else 'ok-badge' }}">{{ e.kind }}</span>{% for m in e.marks or [] %}<span class="mark {{ 'mark-print' if m == '명세서' else 'mark-tax' }}">{{ m }}</span>{% endfor %}</td>
+    <td>{% if e.ref and e.ref[0] == 'statement' %}<a href="{{ url_for('main.statement_detail', sid=e.ref[1]) }}">{{ e.desc }}</a>{% else %}{{ e.desc }}{% endif %}{% if e.pb %} <span class="muted small" title="판매박사에서 가져온 전표">판매박사</span>{% endif %}</td>
+    <td class="num">{{ e.supply | won if e.supply }}</td>
+    <td class="num">{{ e.vat | won if e.vat }}</td>
+    <td class="num">{{ e.sale | won if e.sale }}</td>
+    <td class="num">{{ e.receipt | won if e.receipt }}</td>
+    {% if pur %}<td class="num">{{ e.buy | won if e.buy }}</td><td class="num">{{ e.paid | won if e.paid }}</td>{% endif %}
+    <td class="num"><b>{{ e.balance | won }}</b></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="{{ 10 if pur else 8 }}" class="muted">이 기간에 거래가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+</div>
+<div class="ledger-detail" id="ledger-detail">
+  <p class="muted" id="detail-empty">위 원장에서 줄을 누르면 전표 내용과 수정 버튼이 여기에 나옵니다.</p>
+  {% for e in led.rows if e.ref and e.ref[0] in ('statement', 'purchase', 'pb', 'receipt', 'payment', 'bank') %}
+  <div class="detail-item" id="d-{{ e.ref[0] }}-{{ e.ref[1] }}" hidden>
+    <div class="detail-head">
+      <b>{{ e.date }}</b> <span class="badge {{ 'warn-badge' if e.kind == '매출' else 'ok-badge' }}">{{ e.kind }}</span>
+      {% for m in e.marks or [] %}<span class="mark {{ 'mark-print' if m == '명세서' else 'mark-tax' }}">{{ m }}</span>{% endfor %}
+      <span>{{ e.desc }}</span>
+      <span class="detail-sum">{{ (e.sale or e.buy or e.receipt or e.paid) | won }}원</span>
+    </div>
+    <div class="detail-actions">
+    {% if e.ref[0] == 'statement' %}
+      {% set tax_on = '전자' in e.marks %}{% set pr_on = '명세서' in e.marks %}
+      {% if e.lines | selectattr('work_log_id') | list %}
+      <a class="btn small primary js-edit" href="{{ url_for('main.statement_detail', sid=e.ref[1]) }}" title="작업일지로 만든 명세서는 명세서 화면에서 '확정 취소' 후 고칩니다">✏ 수정 (명세서 화면)</a>
+      {% else %}
+      <a class="btn small primary js-edit" data-popup href="{{ url_for('main.slip_new', cid=client.id, kind='판매', edit=e.ref[1]) }}">✏ 수정</a>
+      {% endif %}
+      <a class="btn small" href="{{ url_for('main.statement_detail', sid=e.ref[1]) }}">명세서 열기</a>
+      <a class="btn small" href="{{ url_for('main.statement_print', sid=e.ref[1]) }}" target="_blank">명세서 출력</a>
+      <form method="post" action="{{ url_for('main.statement_marks', sid=e.ref[1]) }}" class="inline">
+        <input type="hidden" name="what" value="tax"><input type="hidden" name="on" value="{{ '0' if tax_on else '1' }}">
+        <input type="hidden" name="back" value="{{ request.full_path }}">
+        <button class="btn small">{{ '전자 표시 지우기' if tax_on else '세금계산서 발급(전자) 표시' }}</button></form>
+      <form method="post" action="{{ url_for('main.statement_marks', sid=e.ref[1]) }}" class="inline">
+        <input type="hidden" name="what" value="printed"><input type="hidden" name="on" value="{{ '0' if pr_on else '1' }}">
+        <input type="hidden" name="back" value="{{ request.full_path }}">
+        <button class="btn small">{{ '명세서 표시 지우기' if pr_on else '명세서 출력 표시' }}</button></form>
+      <form method="post" action="{{ url_for('main.statement_remove', sid=e.ref[1]) }}" class="inline"
+        onsubmit="return confirm('이 판매 전표(명세서)를 지울까요? 원장·미수금에서도 빠집니다.')"><button class="btn small danger">판매 전표 삭제</button></form>
+    {% elif e.ref[0] == 'purchase' %}
+      <a class="btn small primary js-edit" data-popup href="{{ url_for('main.slip_new', cid=client.id, kind='구매', edit=e.ref[1]) }}">✏ 수정</a>
+      <form method="post" action="{{ url_for('main.purchase_delete', pid=e.ref[1]) }}" class="inline"
+        onsubmit="return confirm('이 구매 전표를 지울까요?')"><button class="btn small danger">구매 전표 삭제</button></form>
+    {% elif e.ref[0] in ('receipt', 'payment') %}
+      {% set mk = '지불' if e.ref[0] == 'payment' else '수금' %}
+      <a class="btn small primary js-edit" data-popup data-size="small" href="{{ url_for('main.money_new', cid=client.id, kind=mk, edit=e.ref[1]) }}">✏ 수정</a>
+      <form method="post" action="{{ url_for('main.payment_delete' if mk == '지불' else 'main.receipt_delete', **({'pid': e.ref[1]} if mk == '지불' else {'rid': e.ref[1]})) }}" class="inline"
+        onsubmit="return confirm('이 {{ mk }} 기록을 지울까요?')"><button class="btn small danger">{{ mk }} 삭제</button></form>
+    {% elif e.ref[0] == 'bank' %}<span class="muted small">은행 거래내역에서 들어온 입금입니다. 고치려면 <a href="{{ url_for('main.bank') }}">은행 입금</a> 화면에서 연결을 바꾸세요.</span>
+    {% elif e.pb %}
+      {% if e.pb_kind in ('판매', '구매') %}
+      <a class="btn small primary js-edit" data-popup href="{{ url_for('main.slip_new', cid=client.id, kind=e.pb_kind, edit=e.ref[1], pb=1) }}">✏ 수정</a>
+      {% else %}
+      <a class="btn small primary js-edit" data-popup data-size="small" href="{{ url_for('main.money_new', cid=client.id, kind=e.pb_kind, edit=e.ref[1], pb=1) }}">✏ 수정</a>
+      {% endif %}
+      <form method="post" action="{{ url_for('main.pb_slip_delete', sid=e.ref[1]) }}" class="inline"
+        onsubmit="return confirm('판매박사에서 가져온 이 전표를 지울까요? 다시 가져와도 지운 상태로 유지됩니다.')"><button class="btn small danger">삭제</button></form>
+      <span class="muted small">판매박사 전표 · 여기서 고친 내용은 다시 가져와도 유지됩니다</span>
+    {% endif %}
+    </div>
+    {% if e.lines is defined %}
+    <table class="grid sub">
+      <tr><th>품명</th><th>규격</th><th class="num">수량</th><th>단위</th><th class="num">단가</th><th class="num">금액</th></tr>
+      {% for l in e.lines %}
+      <tr><td>{{ l.item_name }}</td><td>{{ l.spec }}</td><td class="num">{{ l.qty | qty }}</td><td>{{ l.unit }}</td>
+        <td class="num">{{ l.unit_price | won }}</td><td class="num">{{ (l.amount if l.amount is defined else l.qty * l.unit_price) | won }}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted">품목이 없습니다.</td></tr>{% endfor %}
+    </table>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+<script>
+(function () {  // 최근 거래가 맨 아래. 원장 표(최대 약 10줄)와 아래 전표 내용 칸이 함께 창 안에 들어오게 높이를 나눈다
+  const box = document.getElementById('ledger-scroll');
+  const detail = document.getElementById('ledger-detail');
+  if (!box) return;
+  function fit() {
+    const head = box.querySelector('tr');
+    const row = box.querySelector('tr + tr') || head;
+    const tenRows = (head ? head.offsetHeight : 34) + (row ? row.offsetHeight : 34) * 10 + 2;
+    const top = box.getBoundingClientRect().top + window.scrollY;
+    const room = Math.max(320, window.innerHeight - top - 20);  // 표 + 전표 내용 칸에 쓸 수 있는 높이
+    const lh = Math.max(150, Math.min(tenRows, Math.round(room * 0.6)));
+    box.style.maxHeight = lh + 'px';
+    detail.style.maxHeight = Math.max(140, room - Math.min(lh, box.scrollHeight) - 10) + 'px';
+  }
+  fit();
+  box.scrollTop = box.scrollHeight;
+  window.addEventListener('resize', fit);
+})();
+const rows = document.querySelectorAll('tr.has-lines');
+function pick(tr, scroll) {
+  rows.forEach(r => r.classList.remove('open'));
+  document.querySelectorAll('.detail-item').forEach(d => d.hidden = true);
+  const d = tr && document.getElementById(tr.dataset.toggle);
+  document.getElementById('detail-empty').hidden = !!d;
+  if (!d) return;
+  tr.classList.add('open');
+  d.hidden = false;
+  sessionStorage.setItem('icb-ledger-pick', location.pathname + '|' + tr.dataset.toggle);
+  if (scroll) d.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+}
+rows.forEach(tr => {
+  tr.addEventListener('click', ev => {
+    if (ev.target.closest('a')) return;
+    pick(tr, true);
+  });
+  tr.addEventListener('dblclick', ev => {  // 더블클릭 → 바로 수정 창
+    if (ev.target.closest('a')) return;
+    window.getSelection().removeAllRanges();
+    pick(tr, false);
+    const edit = document.getElementById(tr.dataset.toggle).querySelector('.js-edit');
+    if (edit) edit.click();
+  });
+});
+document.querySelectorAll('.detail-item').forEach(d => d.addEventListener('dblclick', ev => {  // 아래 전표 내용 칸 더블클릭 → 수정 창
+  if (ev.target.closest('a, button, form')) return;
+  window.getSelection().removeAllRanges();
+  const edit = d.querySelector('.js-edit');
+  if (edit) edit.click();
+}));
+(function () {  // 표시를 바꾼 뒤 돌아왔을 때 보던 전표를 다시 보여 준다
+  const [path, id] = (sessionStorage.getItem('icb-ledger-pick') || '').split('|');
+  if (path === location.pathname && id) {
+    const tr = document.querySelector('tr[data-toggle="' + id + '"]');
+    if (tr) { pick(tr, false); const box = document.getElementById('ledger-scroll'); box.scrollTop = tr.offsetTop - box.clientHeight / 2; }
+  }
+})();
+</script>
+
+<h2>수금·지불 기록</h2>
+<p class="muted">은행 거래내역으로 들어오지 않는 수금(현금, 어음, 카드 등)과 우리가 준 돈(지불)은 위의 <b>수금</b>·<b>지불</b> 버튼으로 기록합니다. 기초 미수금은 <a href="{{ url_for('main.client_detail', cid=client.id) }}">정보</a> 탭에서 넣습니다.</p>
+{% if receipts %}
+<table class="grid">
+  <tr><th>날짜</th><th>방법</th><th class="num">금액</th><th>메모</th><th></th></tr>
+  {% for r in receipts %}
+  <tr><td>{{ r.rec_date }}</td><td>{{ r.method }}</td><td class="num">{{ r.amount | won }}</td><td>{{ r.memo }}</td>
+    <td><form method="post" action="{{ url_for('main.receipt_delete', rid=r.id) }}" class="inline" onsubmit="return confirm('이 수금 기록을 지울까요?')">
+      <button class="btn small danger">삭제</button></form></td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% if payments %}
+<h3>지불 기록</h3>
+<table class="grid">
+  <tr><th>날짜</th><th>방법</th><th class="num">금액</th><th>메모</th><th></th></tr>
+  {% for r in payments %}
+  <tr><td>{{ r.pay_date }}</td><td>{{ r.method }}</td><td class="num">{{ r.amount | won }}</td><td>{{ r.memo }}</td>
+    <td><form method="post" action="{{ url_for('main.payment_delete', pid=r.id) }}" class="inline" onsubmit="return confirm('이 지불 기록을 지울까요?')">
+      <button class="btn small danger">삭제</button></form></td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

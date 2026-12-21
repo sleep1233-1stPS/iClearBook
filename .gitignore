@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+*.db
+.pytest_cache/
+
+# 실제 업무 데이터(작업일지, 은행 내역, 급여명세서 등)는 저장소에 올리지 않는다
+rawdata/
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.pdf
+iclearbook/BUILD

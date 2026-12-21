@@ -1,0 +1,58 @@
+{% extends wl_layout %}
+{% block title %}서버 폴더에서 작업일지 가져오기{% endblock %}
+{% block content %}
+{% set wl_tab = 'folder' %}
+{% include "_wl_tabs.html" %}
+<div class="panel">
+  <h2>서버 폴더</h2>
+  <p class="muted small">직원들은 서버 PC의 작업일지 프로그램에 접속해 쓰고, 내용은 서버 PC 공유 폴더의 <code>{{ file_name }}</code> 에 저장돼요.
+    이 PC(관리자)는 그 파일을 <b>읽기만</b> 해요. 자동 가져오기를 켜 두면 프로그램을 켤 때, 그리고 켜져 있는 동안 서버 파일이 바뀔 때마다(1분마다 확인) 바뀐 것만 가져와요.</p>
+  <form method="post" class="inline-form">
+    <input name="folder" value="{{ path }}" size="50" placeholder="예: \\서버PC\공유\작업일지">
+    <label class="check-line"><input type="checkbox" name="auto" value="1" {{ 'checked' if auto }}> 자동 가져오기</label>
+    <button class="btn primary">저장</button>
+    {% if path %}{% if exists %}<span class="ok-text">✓ 작업일지 파일 있음 (작업 {{ folder_n }}건)</span>
+    {% elif dir_ok %}<span class="warn">폴더는 열리지만 작업일지 파일이 아직 없어요</span>
+    {% else %}<span class="warn">폴더가 열리지 않아요</span>{% endif %}{% endif %}
+  </form>
+  {% if error %}<p class="warn">{{ error }}</p>{% endif %}
+</div>
+
+{% if dir_ok and (not exists or not folder_n) %}
+<div class="panel">
+  <h2>처음 한 번: 이 PC의 내용 옮기기</h2>
+  <p>서버 폴더의 작업일지가 비어 있어요. 이 PC에 있는 직원·거래처 <b>이름</b>과 지금까지 프로그램으로 쓴 작업일지 {{ mine_n }}건을 서버 폴더로 옮겨 둘 수 있어요
+    (급여·연락처·장부 같은 다른 정보는 옮기지 않아요). 서버 PC의 작업일지 프로그램을 켜기 전에 하는 게 좋아요.</p>
+  <form method="post" action="{{ url_for('wl.folder_seed') }}"><button class="btn">이름과 작업일지 옮기기</button></form>
+</div>
+{% endif %}
+
+{% if exists %}
+<div class="panel">
+  <h2>작업일지 가져오기</h2>
+  <p class="muted small">마지막으로 가져온 때: {{ last or '아직 없음' }}
+    {% if auto and auto_at %} · 자동 확인 {{ auto_at[5:16] | replace('T', ' ') }} ({{ auto_msg }}){% endif %}</p>
+  {% if auto_err %}<p class="warn small">자동 가져오기 실패: {{ auto_err }} (다음 확인 때 다시 해요)</p>{% endif %}
+  {% if auto_blocked %}<p class="warn">❗ 명세서에 들어간 작업 {{ auto_blocked }}건이 서버에서 바뀌었어요. 자동으로 바꾸지 않았으니 [가져올 내용 확인]으로 내용을 보고 명세서를 고쳐 주세요.</p>{% endif %}
+  <a class="btn primary" href="{{ url_for('wl.folder', compare=1) }}">가져올 내용 확인</a>
+  {% if diff %}
+  <p style="margin-top:12px">
+    새 작업 <b>{{ diff.new|length }}</b>건 · 바뀐 작업 <b>{{ diff.changed|length }}</b>건 · 서버에서 지워진 작업 <b>{{ diff.deleted|length }}</b>건
+    · 같음 {{ diff.same }}건{% if diff.blocked %} · <span class="warn">명세서에 들어간 작업이 바뀜 {{ diff.blocked|length }}건 (자동으로 안 바꿈)</span>{% endif %}
+  </p>
+  {% if diff.new or diff.changed or diff.deleted or (diff.blocked | selectattr('adopt') | list) %}
+  <form method="post" action="{{ url_for('wl.folder_import') }}"><button class="btn primary">위 내용 가져오기</button></form>
+  {% else %}<p class="ok-text">✓ 가져올 것이 없어요. 이미 받은 내용과 같아요.</p>{% endif %}
+  <table class="grid" style="margin-top:10px">
+    <tr><th>구분</th><th>No.</th><th>일자</th><th>업체</th><th>작업명</th><th>바뀐 칸 (이 PC → 서버)</th></tr>
+    {% for it in diff.new %}<tr><td class="ok-text">새 작업</td><td>{{ it.row.source_no }}</td><td>{{ it.row.work_date }}</td><td>{{ it.row.client_name }}</td><td>{{ it.row.job_name }}</td><td></td></tr>{% endfor %}
+    {% for it in diff.changed %}<tr><td>바뀜</td><td>{{ it.row.source_no }}</td><td>{{ it.row.work_date }}</td><td>{{ it.row.client_name }}</td><td>{{ it.row.job_name }}</td>
+      <td class="small">{% for f, a, b in it.diffs %}{{ labels[f] }}: {{ a or '(빈칸)' }} → <b>{{ b or '(빈칸)' }}</b>{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endfor %}
+    {% for it in diff.deleted %}<tr><td class="warn">지워짐</td><td>{{ it.row.source_no }}</td><td>{{ it.row.work_date }}</td><td>{{ it.row.client_name }}</td><td>{{ it.row.job_name }}</td><td class="small muted">서버에서 지운 작업 → 이 PC에서도 지움</td></tr>{% endfor %}
+    {% for it in diff.blocked %}<tr class="locked"><td class="warn">명세서</td><td>{{ it.row.source_no }}</td><td>{{ it.row.work_date }}</td><td>{{ it.row.client_name }}</td><td>{{ it.row.job_name }}</td>
+      <td class="small">{{ it.why }}{% for f, a, b in it.diffs %}<br>{{ labels[f] }}: {{ a or '(빈칸)' }} → <b>{{ b or '(빈칸)' }}</b>{% endfor %}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

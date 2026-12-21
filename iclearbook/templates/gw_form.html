@@ -1,0 +1,73 @@
+{% extends "popup.html" if popup else "base.html" %}
+{% block title %}{{ k.label }}{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="popup-head own-x is-gw">
+  <h1>{{ k.label }} {{ '고치기' if rid else '추가' }}</h1>
+  <span>{{ rec.title or '' }}</span>
+  {% if k.printable and rid %}<a class="btn small" href="{{ url_for('gw.approval_print', rid=rid) }}" target="_blank">인쇄·PDF</a>{% endif %}
+  {% if popup %}<button type="button" class="head-x" title="닫기" onclick="parent.postMessage({type: 'icb-close'}, '*')">✕</button>{% endif %}
+</div>
+<form method="post" enctype="multipart/form-data" action="{{ url_for('gw.record_form', kind=kind, rid=rid) if rid else url_for('gw.record_form', kind=kind) }}">
+  {% if popup %}<input type="hidden" name="popup" value="1">{% endif %}
+  <div class="form-grid gw-grid">
+  {% for key, label, ftype, opts in k.fields %}
+    {% set v = rec.get('employee_id') if key == 'employee' else rec.get(key) %}
+    <label class="{{ 'wide' if ftype == 'textarea' or ftype == 'multi' }}">{{ label }}
+    {% if ftype == 'textarea' %}<textarea name="{{ key }}" rows="{{ 8 if key in ('body', 'done', 'plan') else 3 }}">{{ v or '' }}</textarea>
+    {% elif ftype == 'select' %}<select name="{{ key }}">
+        {% for o in opts %}<option value="{{ o }}" {{ 'selected' if (v or '') == o }}>{{ o or '—' }}</option>{% endfor %}
+        {% if v and v not in opts %}<option selected>{{ v }}</option>{% endif %}</select>
+    {% elif ftype == 'multi' %}<span class="gw-multi">{% for o in opts %}<label class="check"><input type="checkbox" name="{{ key }}" value="{{ o }}" {{ 'checked' if v and o in v }}> {{ o }}</label>{% endfor %}</span>
+    {% elif ftype == 'check' %}<input type="checkbox" name="{{ key }}" value="1" {{ 'checked' if v }}>
+    {% elif ftype == 'employee' %}<select name="{{ key }}"><option value="">—</option>
+        {% for e in opts.employee %}<option value="{{ e.id }}" {{ 'selected' if v == e.id }}>{{ e.name }}{% if e.dept %} · {{ e.dept }}{% endif %}{{ ' (퇴사)' if e.leave_date }}</option>{% endfor %}</select>
+    {% elif ftype == 'client' %}<select name="{{ key }}"><option value="">—</option>
+        {% for c in opts.client %}<option value="{{ c.id }}" {{ 'selected' if v == c.id }}>{{ c.name }}</option>{% endfor %}</select>
+    {% elif ftype == 'asset' %}<select name="{{ key }}"><option value="">—</option>
+        {% for a in opts.asset %}<option value="{{ a.id }}" {{ 'selected' if v == a.id }}>{{ a.title }}</option>{% endfor %}</select>
+    {% elif ftype == 'date' %}<input type="date" name="{{ key }}" value="{{ v or '' }}">
+    {% elif ftype == 'time' %}<input type="time" name="{{ key }}" value="{{ v or '' }}">
+    {% elif ftype in ('money', 'number') %}<input name="{{ key }}" inputmode="decimal" class="num" value="{{ ('{:,.0f}'.format(v) if ftype == 'money' else '{:g}'.format(v)) if v not in (none, '') else '' }}">
+    {% else %}<input name="{{ key }}" value="{{ v or '' }}">{% endif %}
+    </label>
+  {% endfor %}
+  </div>
+  {% if k.files %}
+  <div class="panel gw-files">
+    <b>파일</b>
+    {% for f in files %}
+    <div class="gw-file">
+      {% if versions %}<span class="tag">{{ '지금 판' if loop.first else '이전 판' }} {{ f.version }}</span>{% endif %}
+      <a href="{{ url_for('gw.file', fid=f.id) }}" target="_blank">📎 {{ f.filename }}</a>
+      <span class="muted small">{{ (f.size / 1024) | round(1) }}KB · {{ f.uploaded_at[:16] }}</span>
+      <a class="small" href="{{ url_for('gw.file', fid=f.id, download=1) }}">내려받기</a>
+      <button type="submit" class="btn small danger" formaction="{{ url_for('gw.file_delete', fid=f.id) }}" formnovalidate tabindex="-1"
+              onkeydown="if (event.key === 'Enter' || event.key === ' ') event.preventDefault()"
+              onclick="if (!(event.detail > 0) || !confirm('이 파일을 뗄까요?')) event.preventDefault()">떼기</button>
+    </div>
+    {% endfor %}
+    <input type="file" name="files" multiple>
+    <span class="muted small">{{ '영수증·수료증·문서 파일(사진, PDF, 엑셀 등)을 붙입니다.' }}{% if versions %} 새로 올리면 새 판이 되고 이전 판도 남습니다.{% endif %}</span>
+  </div>
+  {% endif %}
+  {% if repairs %}
+  <div class="panel"><b>수리 기록</b>
+    <table class="grid">{% for r in repairs %}<tr><td>{{ r.d }}</td><td>{{ r.title }}</td><td>{{ r.vendor }}</td><td class="num">{{ r.amount | won if r.amount }}</td></tr>{% endfor %}</table>
+  </div>
+  {% endif %}
+  <p class="slip-actions"><button class="btn primary">저장</button>
+    {% if not popup %}<a class="btn" href="{{ url_for('gw.records', kind=kind) }}">목록</a>{% endif %}</p>
+</form>
+{% if rid %}
+<div class="danger-zone delone" data-delone>
+  <form method="post" action="{{ url_for('gw.records_delete', kind=kind) }}"><input type="hidden" name="ids" value="{{ rid }}">{% if popup %}<input type="hidden" name="popup" value="1">{% endif %}</form>
+  <button type="button" class="btn small danger bd-open" tabindex="-1">지우기</button>
+  <span class="bd-ask" hidden><b class="warn">정말 지울까요? 붙인 파일도 함께 지워집니다. 마우스로 눌러야 지워집니다.</b>
+    <button type="button" class="btn small danger bd-yes" tabindex="-1">삭제하기</button>
+    <button type="button" class="btn small bd-no">취소</button></span>
+</div>
+<script src="{{ url_for('static', filename='bulkdel.js') }}"></script>
+{% endif %}
+{% if popup %}<script>parent.postMessage({type: 'icb-own-x'}, '*');</script>{% endif %}
+{% endblock %}

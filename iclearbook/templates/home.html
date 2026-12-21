@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}홈{% endblock %}
+{% block content %}
+<h1>홈</h1>
+<div class="cards">
+  <a class="card" href="{{ url_for('main.clients') }}"><b>{{ stats.clients }}</b><span>거래처</span></a>
+  <a class="card" href="{{ url_for('main.works') }}"><b>{{ stats.works }}</b><span>작업</span></a>
+  <a class="card" href="{{ url_for('main.common_presets') }}"><b>{{ stats.presets }}</b><span>단가 프리셋</span></a>
+</div>
+<h2>월별 작업</h2>
+{% if months %}
+<table class="grid narrow">
+  <tr><th>월</th><th class="num">작업 수</th></tr>
+  {% for m in months %}
+  <tr><td><a href="{{ url_for('main.works', month=m.month) }}">{{ m.month }}</a></td><td class="num">{{ m.n }}</td></tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">아직 작업이 없습니다. <a href="{{ url_for('main.works_import') }}">작업일지 엑셀을 불러와</a> 시작하세요.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}집계{% endblock %}
+{% block content %}
+<h1>집계</h1>
+<nav class="tabs">
+  <a href="{{ url_for('main.reports', view='monthly') }}" class="{{ 'on' if view == 'monthly' }}">월별 매출·수금</a>
+  <a href="{{ url_for('main.reports', view='due') }}" class="{{ 'on' if view == 'due' }}">기준일 미수금</a>
+  <a href="{{ url_for('main.reports', view='daily') }}" class="{{ 'on' if view == 'daily' }}">기간 거래내역</a>
+</nav>
+
+{% if view == 'monthly' %}
+<form class="filters" method="get">
+  <input type="hidden" name="view" value="monthly">
+  <label>연도 <input type="number" name="year" value="{{ year }}" style="width:90px"></label>
+  <select name="kind">
+    <option value="sale" {{ 'selected' if kind == 'sale' }}>매출 (확정 명세서, 부가세 포함)</option>
+    <option value="receipt" {{ 'selected' if kind == 'receipt' }}>수금 (은행 입금 + 직접 입력)</option>
+  </select>
+  <button class="btn">보기</button>
+  <button class="btn" name="format" value="xlsx">📥 엑셀</button>
+</form>
+<div class="scroll">
+<table class="grid report">
+  <tr><th>거래처</th>{% for m in range(1, 13) %}<th class="num">{{ m }}월</th>{% endfor %}<th class="num">합계</th></tr>
+  {% for r in rows %}
+  <tr><td><a href="{{ url_for('main.client_ledger', cid=r.id) }}">{{ r.name }}</a></td>
+    {% for v in r[kind] %}<td class="num">{{ v | won if v }}</td>{% endfor %}
+    <td class="num"><b>{{ r[kind ~ '_total'] | won }}</b></td></tr>
+  {% else %}
+  <tr><td colspan="14" class="muted">{{ year }}년 거래가 없습니다.</td></tr>
+  {% endfor %}
+  {% if rows %}
+  <tr class="total"><td>합계</td>{% for v in sums[kind] %}<td class="num">{{ v | won if v }}</td>{% endfor %}
+    <td class="num">{{ sums[kind ~ '_total'] | won }}</td></tr>
+  {% endif %}
+</table>
+</div>
+
+{% elif view == 'due' %}
+<form class="filters" method="get">
+  <input type="hidden" name="view" value="due">
+  <label>기준일 <input type="date" name="asof" value="{{ asof }}"></label>
+  <input type="hidden" name="hide_zero" value="0">
+  <label class="check"><input type="checkbox" name="hide_zero" value="1" {{ 'checked' if hide_zero }}> 미수 없는 거래처 빼기</label>
+  <button class="btn">보기</button>
+  <button class="btn" name="format" value="xlsx">📥 엑셀</button>
+</form>
+<p class="summary">{{ asof }} 기준 전체 미수 {{ total | won }}원 · {{ rows|length }}곳</p>
+<table class="grid">
+  <tr><th>거래처</th><th class="num">청구</th><th class="num">입금</th><th class="num" title="판매박사의 구매(매입)·지불을 잔액에 반영한 금액 (지불 - 구매)">구매·지불</th><th class="num">미수</th><th>마지막 수금</th></tr>
+  {% for r in rows %}
+  <tr><td><a href="{{ url_for('main.client_ledger', cid=r.id, end=asof) }}">{{ r.name }}</a></td>
+    <td class="num">{{ r.billed | won }}</td><td class="num">{{ r.paid | won }}</td><td class="num">{{ r.other | won if r.other }}</td>
+    <td class="num {{ 'warn' if r.due > 0 }}"><b>{{ r.due | won }}</b></td><td>{{ r.last_paid or '' }}</td></tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">미수가 있는 거래처가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+
+{% else %}
+<form class="filters" method="get">
+  <input type="hidden" name="view" value="daily">
+  <label>기간 <input type="date" name="start" value="{{ start }}"> ~ <input type="date" name="end" value="{{ end }}"></label>
+  <button class="btn">보기</button>
+  <button class="btn" name="format" value="xlsx">📥 엑셀</button>
+</form>
+<div class="cards">
+  <div class="card"><span>매출</span><b>{{ sales | won }}</b></div>
+  <div class="card"><span>수금</span><b>{{ receipts | won }}</b></div>
+</div>
+<table class="grid">
+  <tr><th>날짜</th><th>거래처</th><th>구분</th><th>내용</th><th class="num">매출</th><th class="num">수금</th><th class="num">구매</th><th class="num">지불</th></tr>
+  {% for e in rows %}
+  <tr><td>{{ e.date }}</td><td><a href="{{ url_for('main.client_ledger', cid=e.cid) }}">{{ e.client }}</a></td>
+    <td><span class="badge {{ 'warn-badge' if e.kind == '매출' else 'ok-badge' }}">{{ e.kind }}</span></td>
+    <td>{{ e.desc }}</td><td class="num">{{ e.sale | won if e.sale }}</td><td class="num">{{ e.receipt | won if e.receipt }}</td>
+    <td class="num">{{ e.buy | won if e.buy }}</td><td class="num">{{ e.paid | won if e.paid }}</td></tr>
+  {% else %}
+  <tr><td colspan="8" class="muted">이 기간에 거래가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

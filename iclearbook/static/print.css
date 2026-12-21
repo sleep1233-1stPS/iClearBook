@@ -1,0 +1,35 @@
+@page { size: A4; margin: 10mm; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #888; font-family: "Gulim", "Malgun Gothic", "Noto Sans KR", sans-serif; font-size: 11px; color: #000; }
+.toolbar { position: sticky; top: 0; background: #1e3a5f; color: #fff; padding: 10px 16px; display: flex; gap: 16px; align-items: center; z-index: 2; }
+.toolbar button { font: inherit; font-size: 14px; padding: 6px 16px; cursor: pointer; }
+.sheet { width: 190mm; min-height: 277mm; margin: 12px auto; background: #fff; padding: 6mm 6mm; position: relative; }
+h1 { text-align: center; font-size: 22px; letter-spacing: 4px; margin: 4px auto 14px; color: #0b5a1e; width: 50%;
+     border-bottom: 3px double #0b5a1e; padding-bottom: 4px; font-weight: 600; }
+.meta { display: flex; justify-content: space-between; margin-bottom: 3px; }
+table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+td, th { border: 1px solid #0b5a1e; padding: 2px 4px; height: 6.2mm; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.parties { border: 2px solid #0b5a1e; }
+.parties col.side { width: 5mm; } .parties col.lab { width: 15mm; } .parties col.w20 { width: 18mm; }
+.parties td.side { text-align: center; font-size: 10px; line-height: 1.1; padding: 0; }
+.lab { text-align: center; color: #0b5a1e; }
+.small { font-size: 10px; }
+.stamp-cell { position: relative; overflow: visible; }
+.stamp { position: absolute; right: 2mm; top: -6mm; width: 18mm; height: 18mm; object-fit: contain; opacity: .85; }
+.items { margin-top: 4mm; border: 2px solid #0b5a1e; }
+.items .head th { background: #d6efd6; color: #0b5a1e; font-weight: 600; }
+/* 금액은 1억 단위까지면 충분 → 금액·단가·수량·단위를 줄이고 품명·규격(기타 내용)을 넓게 */
+col.c-date { width: 15mm; } col.c-item { width: 46mm; } col.c-spec { width: 56mm; } col.c-unit { width: 10mm; }
+col.c-qty { width: 13mm; } col.c-price { width: 17mm; }
+.c { text-align: center; } .n { text-align: right; }
+.sums { margin-top: -1px; border: 2px solid #0b5a1e; }
+.sums .lab { background: #d6efd6; }
+.foot { display: flex; justify-content: space-between; margin-top: 4px; gap: 10px; }
+.foot .note { white-space: pre-line; }
+@media print {
+  body { background: #fff; }
+  .toolbar { display: none; }
+  .sheet { margin: 0; padding: 0; width: auto; min-height: 0; page-break-after: always; }
+  .sheet:last-child { page-break-after: auto; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

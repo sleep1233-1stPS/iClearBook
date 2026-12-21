@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>거래명세서_{{ st.client_name }}_{{ st.period_start[:7] }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='print.css') }}">
+</head>
+<body>
+<div class="toolbar">
+  <button onclick="window.print()">인쇄</button>
+  <a href="{{ pdf_url }}" style="color:#fff">PDF 파일 받기</a>
+  
+</div>
+{% macro d(v) %}{{ v[2:] if v else '' }}{% endmacro %}
+{% for page in pages %}
+<div class="sheet">
+  <h1>거 래 명 세 서</h1>
+  <div class="meta"><span>기간범위 : {{ st.period_start }} 부터 {{ st.period_end }} 까지</span><span>Page: {{ loop.index }}/{{ pages|length }}</span></div>
+  <table class="parties">
+    <colgroup><col class="side"><col class="lab"><col><col class="lab"><col class="w20">
+              <col class="side"><col class="lab"><col><col class="lab"><col class="w20"></colgroup>
+    <tr>
+      <td rowspan="4" class="side">공<br><br>급<br><br>자</td>
+      <td class="lab">사업번호</td><td colspan="3">{{ co.company_biz_no }}</td>
+      <td rowspan="4" class="side">공<br>급<br>받<br>는<br>자</td>
+      <td class="lab">사업번호</td><td colspan="3">{{ st.biz_no }}</td>
+    </tr>
+    <tr><td class="lab">상 호</td><td colspan="3" class="stamp-cell">{{ co.company_name }}
+          {% if has_stamp %}<img src="{{ url_for('main.stamp_image') }}" class="stamp" alt="">{% endif %}</td>
+        <td class="lab">상 호</td><td colspan="3">{{ st.client_name }}</td></tr>
+    <tr><td class="lab">전화번호</td><td>{{ co.company_phone }}</td><td class="lab">대표자</td><td>{{ co.company_ceo }}</td>
+        <td class="lab">전화번호</td><td>{{ st.phone }}</td><td class="lab">대표자</td><td>{{ st.ceo }}</td></tr>
+    <tr><td class="lab">주 소</td><td colspan="3" class="small">{{ co.company_address }}</td>
+        <td class="lab">주 소</td><td colspan="3" class="small">{{ st.address }}</td></tr>
+  </table>
+  <table class="items">
+    <colgroup><col class="c-date"><col class="c-item"><col class="c-spec"><col class="c-unit"><col class="c-qty"><col class="c-price"><col class="c-amt"></colgroup>
+    <tr class="head"><th>전표일자</th><th colspan="2">품 명 / 규 격</th><th>단 위</th><th>수 량</th><th>단 가</th><th>금 액</th></tr>
+    {% for l in page %}
+    <tr><td class="c">{{ d(st.issue_date) }}</td><td>{{ l.item_name }}</td><td>{{ l.spec }}</td><td class="c">{{ l.unit }}</td>
+        <td class="n">{{ l.qty | qty }}</td><td class="n">{{ l.unit_price | won }}</td><td class="n">{{ amount(l.qty, l.unit_price) | won }}</td></tr>
+    {% endfor %}
+    {% for _ in range(rows - page|length) %}<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>{% endfor %}
+  </table>
+  {% if loop.last %}
+  <table class="sums">
+    <tr><td class="lab">공급가</td><td class="n">{{ t.supply | won }}</td><td class="lab">부가세</td><td class="n">{{ t.vat | won }}</td>
+        <td class="lab">합 계</td><td class="n">{{ t.total | won }}</td><td class="lab">인수자</td><td class="n">(인)</td></tr>
+    <tr><td class="lab">전미수</td><td class="n">{{ balances.prev | won if balances }}</td>
+        <td class="lab">수금액</td><td class="n">{{ balances.received | won if balances }}</td>
+        <td class="lab">미수잔액</td><td class="n">{{ balances.balance | won if balances }}</td><td class="lab"></td><td></td></tr>
+  </table>
+  <div class="foot"><div class="note">{% for b in bank_lines %}<div>{{ b }}</div>{% endfor %}</div><div>수량합계 : {{ t.qty_sum | qty }}</div><div>{{ co.company_name }}</div></div>
+  {% else %}
+  <div class="foot"><div></div><div>다음 쪽에 계속</div><div>{{ co.company_name }}</div></div>
+  {% endif %}
+</div>
+{% endfor %}
+</body>
+</html>

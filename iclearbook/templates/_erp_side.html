@@ -1,0 +1,25 @@
+<aside class="side">
+  <div class="bulkdel side-del" data-bulkdel data-scope="#side-emp-list">
+    <div class="side-head">
+      <b>직원</b> <span class="muted">{{ (side_employees or [])|length }}</span>
+      <a href="{{ url_for('erp.employee_form') }}" class="side-add bd-cancel" title="직원 추가" data-popup data-size="emp">+</a>
+      {% if side_employees %}<button type="button" class="side-add side-minus bd-open" tabindex="-1" title="직원 지우기 (그만둔 직원은 지우지 말고 퇴사 체크를 권합니다)">−</button>{% endif %}
+    </div>
+    <form method="post" action="{{ url_for('erp.employees_delete') }}"><input type="hidden" name="next" value="{{ request.full_path }}"></form>
+    <span class="bd-ask" hidden><b class="warn"><span class="bd-count">0</span>명 체크</b>
+      <button type="button" class="btn small danger bd-yes" tabindex="-1">삭제하기</button>
+      <button type="button" class="btn small bd-no">취소</button></span>
+  </div>
+  <ul class="side-list" id="side-emp-list">
+    {% for e in side_employees or [] %}
+    <li class="{{ 'on' if e.id == current_employee }}">
+      <input type="checkbox" class="bd-check bd-inline" value="{{ e.id }}" title="지울 직원">
+      <a href="{{ url_for('erp.employee_form', eid=e.id) }}" data-popup data-size="emp"><span class="nm">{{ e.name }}{% if e.position %} <span class="muted small">{{ e.position }}</span>{% endif %}{% if e.away %} <span class="tag away" title="{{ e.away.title }} {{ e.away.d }} ~ {{ e.away.d2 }}">휴직</span>{% endif %}</span>
+        {% if e.days_left is not none and e.days_left <= 7 %}<span class="due" title="생일 {{ e.next_birthday | md_wd }}">🎂 {{ '오늘' if e.days_left == 0 else 'D-' ~ e.days_left }}</span>{% endif %}</a>
+    </li>
+    {% else %}
+    <li class="muted" style="padding:8px 12px">등록된 직원이 없습니다.</li>
+    {% endfor %}
+  </ul>
+</aside>
+<script defer src="{{ url_for('static', filename='bulkdel.js') }}"></script>

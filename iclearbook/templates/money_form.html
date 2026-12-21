@@ -1,0 +1,41 @@
+{% extends "popup.html" if popup else "base.html" %}
+{% block title %}{{ client.name }} 수금·지불{% endblock %}
+{% block content %}
+{% set only = kind if edit else '' %}
+<div class="popup-head {{ 'is-pay' if only == '지불' else 'is-receipt' }}">
+  <h1>{% if edit %}{{ kind }} 수정{% if edit.pb %} (판매박사 전표){% endif %}{% else %}수금 · 지불{% endif %}</h1>
+  <span>{{ client.name }}</span>
+</div>
+{% if not edit %}<p class="muted">금액을 넣은 쪽만 저장됩니다. 양쪽 다 넣으면 수금·지불이 각각 저장됩니다.</p>{% endif %}
+{% if edit and edit.pb %}<p class="muted">판매박사에서 가져온 전표입니다. 여기서 고친 내용은 판매박사 백업을 다시 가져와도 유지됩니다(판매박사 쪽은 바뀌지 않습니다).</p>{% endif %}
+<form method="post" action="{{ url_for('main.receipt_add', cid=client.id) }}" id="money-form">
+  {% if popup %}<input type="hidden" name="popup" value="1">{% endif %}
+  {% if edit %}<input type="hidden" name="edit_id" value="{{ edit.id }}">{% if edit.pb %}<input type="hidden" name="pb" value="1">{% endif %}{% endif %}
+  <div class="money-cols">
+  {% for p, k, methods in [('r', '수금', ['통장', '현금', '어음', '카드', '할인', '기타']), ('p', '지불', ['통장', '현금', '어음', '카드', '기타'])] %}
+    {% if not only or only == k %}
+    {% set ed = edit if only == k else None %}
+    <fieldset class="money-side {{ 'is-receipt' if k == '수금' else 'is-pay' }}">
+      <legend>{{ k }} {{ '(받은 돈)' if k == '수금' else '(우리가 준 돈)' }}</legend>
+      <label>날짜 <input type="date" name="{{ p }}_date" value="{{ ed.date if ed else today }}"></label>
+      <label>방법 <select name="{{ p }}_method">{% for m in methods %}<option {{ 'selected' if ed and ed.method == m }}>{{ m }}</option>{% endfor %}</select></label>
+      <label>금액 <input name="{{ p }}_amount" class="num money-amt" inputmode="numeric" autocomplete="off"
+        value="{{ '{:,}'.format(ed.amount | int) if ed else '' }}" {{ 'autofocus' if (ed or (not only and k == '수금')) }}></label>
+      <label>메모 <input name="{{ p }}_memo" placeholder="예: 어음 만기 3/31" value="{{ ed.memo if ed else '' }}"></label>
+    </fieldset>
+    {% endif %}
+  {% endfor %}
+  </div>
+  <p class="slip-actions">
+    <button class="btn primary">{{ '고친 내용 저장' if edit else '저장' }}</button>
+    {% if popup %}<button type="button" class="btn" onclick="parent.postMessage({type: 'icb-close'}, '*')">닫기</button>{% endif %}
+  </p>
+</form>
+<script>
+document.querySelectorAll('.money-amt').forEach(inp => inp.addEventListener('input', () => {
+  const v = inp.value.replace(/[^0-9]/g, '');
+  inp.value = v ? Number(v).toLocaleString('ko-KR') : '';
+  inp.closest('.money-side').classList.toggle('filled', !!v);
+}));
+</script>
+{% endblock %}

@@ -1,0 +1,92 @@
+{% extends "popup.html" if popup else "base.html" %}
+{% block title %}{{ emp.name or '직원 추가' }}{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="popup-head own-x is-emp">
+  <h1>{{ '직원 정보' if eid else '직원 추가' }}</h1>
+  <span>{{ emp.name }}</span>
+  {% if eid %}<a class="btn small" href="{{ url_for('hr.card', eid=eid) }}" target="_top" title="인사기록·근태·증명서·교육 등을 한 화면에">직원 카드</a>{% endif %}
+  {% if popup %}<button type="button" class="head-x" title="닫기" onclick="parent.postMessage({type: 'icb-close'}, '*')">✕</button>{% endif %}
+</div>
+<form method="post" action="{{ url_for('erp.employee_form', eid=eid) if eid else url_for('erp.employee_form') }}">
+  {% if popup %}<input type="hidden" name="popup" value="1">{% endif %}
+  <div class="emp-grid">
+    <label>이름 * <input name="name" value="{{ emp.name or '' }}" required autofocus></label>
+    <label>부서 <input name="dept" value="{{ emp.dept or '' }}" placeholder="예: 디자인, 생산"></label>
+    <label>직급 <input name="position" value="{{ emp.position or '' }}" placeholder="예: 대리"></label>
+
+    <label>주민번호 앞자리 <input name="rrn_front" id="rrn" value="{{ emp.rrn_front or '' }}" maxlength="6" inputmode="numeric" pattern="\d{6}" placeholder="생년월일 6자리 (예: 900315)"></label>
+    <label class="span2">생일 <span class="with-check"><input type="date" name="birth_date" id="birth" value="{{ emp.birth_date or '' }}">
+      <span class="check"><input type="checkbox" name="lunar" value="1" {{ 'checked' if emp.lunar }}> 음력</span>
+      <span class="muted small">주민번호를 넣으면 자동으로 채워지고, 실제 생일이 다르면 고치면 됩니다.</span></span></label>
+
+    <label>메일 (급여명세서 받을 곳) <input type="email" name="email" value="{{ emp.email or '' }}"></label>
+    <label>휴대폰 <input name="mobile" value="{{ emp.mobile or '' }}" placeholder="010-0000-0000"></label>
+    <label>비상연락처 <input name="emergency" value="{{ emp.emergency or '' }}" placeholder="예: 배우자 010-..."></label>
+
+    <label class="span3">주소 <input name="address" value="{{ emp.address or '' }}"></label>
+
+    <label>입사일 <input type="date" name="hire_date" value="{{ emp.hire_date or '' }}"></label>
+    <label>퇴사 <span class="with-check"><span class="check"><input type="hidden" name="has_left" value="1"><input type="checkbox" name="left" value="1" id="left" {{ 'checked' if emp.leave_date }}> 퇴사함</span>
+      <input type="date" name="leave_date" id="leave" value="{{ emp.leave_date or '' }}" {{ '' if emp.leave_date else 'hidden' }} title="퇴사일"></span></label>
+    <label>고용 형태 <select name="emp_type">
+      {% for t in ['', '정규직', '계약직', '파트타임', '수습', '임원'] %}<option value="{{ t }}" {{ 'selected' if (emp.emp_type or '') == t }}>{{ t or '— 고르기 —' }}</option>{% endfor %}
+      {% if emp.emp_type and emp.emp_type not in ['정규직', '계약직', '파트타임', '수습', '임원'] %}<option selected>{{ emp.emp_type }}</option>{% endif %}
+    </select></label>
+
+    <label class="span3">담당 업무 <input name="job" value="{{ emp.job or '' }}" placeholder="예: 승화 인쇄 디자인, 프레스 작업 (경력증명서에 들어감)"></label>
+
+    <label>급여 계좌 은행 <select name="bank">
+      <option value="">— 은행 고르기 —</option>
+      {% for b in banks %}<option {{ 'selected' if emp.bank == b }}>{{ b }}</option>{% endfor %}
+      {% if emp.bank and emp.bank not in banks %}<option selected>{{ emp.bank }}</option>{% endif %}
+    </select></label>
+    <label class="span2">계좌번호 <input name="bank_account" value="{{ emp.bank_account or '' }}" placeholder="예: 000-000000-00-000"></label>
+
+    <label class="span3">메모 <textarea name="memo" rows="7" class="emp-memo">{{ emp.memo or '' }}</textarea></label>
+  </div>
+  <p class="muted small emp-notes">주민번호는 앞 6자리만 저장합니다. 음력에 체크하면 해마다 양력 날짜로 바꿔 알려 줍니다. "퇴사함"을 체크하고 퇴사일을 넣으면 퇴사자 목록으로 갑니다.</p>
+  <script>
+  // 퇴사함을 체크하면 퇴사일 칸이 나온다 (기본 오늘)
+  (function () {
+    const c = document.getElementById('left'), d = document.getElementById('leave');
+    c.addEventListener('change', () => {
+      d.hidden = !c.checked;
+      if (c.checked) { if (!d.value) d.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); d.focus(); }
+      else d.value = '';
+    });
+  })();
+  // 주민번호 앞자리 → 생일 자동 (생일 칸이 비었거나 전에 자동으로 채운 값일 때만)
+  (function () {
+    const rrn = document.getElementById('rrn'), birth = document.getElementById('birth');
+    let auto = '';
+    function fromRrn(v) {
+      if (!/^\d{6}$/.test(v)) return '';
+      const yy = +v.slice(0, 2), now = new Date().getFullYear() % 100;
+      const y = (yy <= now ? 2000 : 1900) + yy, m = v.slice(2, 4), d = v.slice(4, 6);
+      const t = new Date(y, +m - 1, +d);
+      return t.getMonth() === +m - 1 && t.getDate() === +d ? `${y}-${m}-${d}` : '';
+    }
+    if (birth.value && birth.value === fromRrn(rrn.value)) auto = birth.value;
+    rrn.addEventListener('input', () => {
+      rrn.value = rrn.value.replace(/\D/g, '').slice(0, 6);
+      const v = fromRrn(rrn.value);
+      if (v && (!birth.value || birth.value === auto)) { birth.value = v; auto = v; }
+    });
+  })();
+  </script>
+  <p class="slip-actions"><button class="btn primary">저장</button>
+    {% if not popup %}<a class="btn" href="{{ url_for('erp.employees') }}">목록</a>{% endif %}</p>
+</form>
+{% if eid %}
+<div class="danger-zone delone" data-delone>
+  <form method="post" action="{{ url_for('erp.employee_delete', eid=eid) }}">{% if popup %}<input type="hidden" name="popup" value="1">{% endif %}</form>
+  <button type="button" class="btn small danger bd-open" tabindex="-1">직원 지우기</button>
+  <span class="bd-ask" hidden><b class="warn">정말 지울까요? 그만둔 직원은 지우지 말고 퇴사 체크를 권합니다. 마우스로 눌러야 지워집니다.</b>
+    <button type="button" class="btn small danger bd-yes" tabindex="-1">삭제하기</button>
+    <button type="button" class="btn small bd-no">취소</button></span>
+</div>
+<script src="{{ url_for('static', filename='bulkdel.js') }}"></script>
+{% endif %}
+{% if popup %}<script>parent.postMessage({type: 'icb-own-x'}, '*');</script>{% endif %}
+{% endblock %}

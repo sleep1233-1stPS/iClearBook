@@ -1,0 +1,126 @@
+{% extends wl_layout %}
+{% block title %}작업일지 설정{% endblock %}
+{% block content %}
+{% set wl_tab = tab %}
+{% include "_wl_tabs.html" %}
+
+{% if tab == 'fabric' %}
+<p class="muted">직원은 이 목록에서 원단을 고릅니다. 목록에 없는 원단을 직원이 새로 쓰면 <b>확인 필요</b>로 올라옵니다.
+  이름을 고치면 그 이름으로 쓴 작업일지 기록도 함께 바뀌고, 이미 있는 이름으로 고치면 둘이 하나로 합쳐집니다.
+  <b>주인</b>은 거래처가 맡긴 원단이면 그 거래처, 비우면 회사 원단(재고 관리 대상)입니다.</p>
+<form method="post" action="{{ url_for('wl.fabric_save') }}">
+{% if unlisted %}
+<div class="panel">
+  <h2>예전 작업일지에 쓰인 원단 이름 <span class="muted small">{{ unlisted | length }}개 · 목록에 아직 없음</span></h2>
+  <p class="muted small">엑셀 작업일지에서 불러온 이름들입니다. <b>기준 이름</b> 칸에 쓸 이름을 넣으면(목록에서 고르거나 새로 쓰기) 그 이름으로 목록에 들어가고 예전 기록도 바뀝니다.
+    띄어쓰기·줄임말(벌/벌집, 뒷/뒷면)만 다른 이름은 미리 채워 두었고, 비슷한 이름은 <b>추천</b> 버튼으로 보여 줍니다(같은 원단이 맞을 때만 누르세요). 비워 두면 그대로 둡니다.</p>
+  <table class="grid narrow">
+    <tr><th>예전 이름</th><th class="num">작업 수</th><th>업체(참고)</th><th>기준 이름 →</th><th></th></tr>
+    {% for u in unlisted %}
+    <tr><td>{{ u.name }}<input type="hidden" name="old" value="{{ u.name }}"><input type="hidden" name="old_client" value=""></td>
+      <td class="num">{{ u.n }}</td><td class="muted">{{ u.client }}</td>
+      <td><input name="to" list="fabric-names" value="{{ u.suggest if u.same }}" size="30"></td>
+      <td><button type="button" class="btn small same-name" data-name="{{ u.name }}" title="이 이름 그대로 목록에 넣기">그대로 쓰기</button>
+        {% if u.suggest and not u.same %}<button type="button" class="btn small same-name" data-name="{{ u.suggest }}" title="비슷한 기준 이름. 같은 원단이 맞을 때만 누르세요">추천: {{ u.suggest }}</button>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+<div class="panel">
+  <h2>원단 목록 <span class="muted small">{{ fabrics | length }}개</span></h2>
+  <table class="grid narrow fabric-table">
+    <tr><th>원단 이름 (고치면 기록도 함께 바뀜)</th><th>주인</th><th class="num">작업 수</th><th>상태</th><th></th></tr>
+    {% for f in fabrics %}
+    <tr class="{{ 'pending' if f.status }}">
+      <td><input type="hidden" name="oid" value="{{ f.id }}"><input name="name_{{ f.id }}" value="{{ f.value }}" list="fabric-names" size="34"></td>
+      <td><select name="client_{{ f.id }}"><option value="">회사 원단</option>
+        {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == f.client_id }}>{{ c.name }}</option>{% endfor %}</select></td>
+      <td class="num">{{ f.used }}</td>
+      <td>{% if f.status %}<label class="check-line warn"><input type="checkbox" name="ok_{{ f.id }}" value="1"> 확인 필요 → 확정</label>{% else %}<span class="muted">확정</span>{% endif %}</td>
+      <td><button type="button" class="opt-btn danger fab-del" data-oid="{{ f.id }}" title="목록에서 빼기 (마우스로 두 번)" tabindex="-1">✕</button></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">아직 원단이 없습니다. 위의 예전 이름을 정리하거나 아래에서 더해 주세요.</td></tr>
+    {% endfor %}
+  </table>
+  <p><button class="btn primary">원단 정리 저장</button></p>
+</div>
+</form>
+<form method="post" action="{{ url_for('wl.option_add') }}" class="panel opt-add">
+  <input type="hidden" name="kind" value="fabric">
+  <b>원단 더하기</b>
+  <input name="value" placeholder="예: 가나섬유 벌집 골 (쉼표로 여러 개)" size="40">
+  <select name="client_id"><option value="">회사 원단</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+  <button class="btn small">+ 더하기</button>
+</form>
+{% for f in fabrics %}<form method="post" action="{{ url_for('wl.option_delete', oid=f.id) }}" id="fab-del-{{ f.id }}" hidden></form>{% endfor %}
+<datalist id="fabric-names">{% for n in fabric_names %}<option value="{{ n }}">{% endfor %}</datalist>
+
+{% elif tab == 'machine' %}
+<p class="muted">직원 화면에서 <b>장비</b>를 고르면 그 장비의 <b>호기·원자재</b>만, 호기를 고르면 그 호기의 <b>프로파일(레시피)</b>만 나옵니다 (기존 작업일지 엑셀의 기준정보 시트와 같은 구조).</p>
+<form method="post" action="{{ url_for('wl.import_options') }}" enctype="multipart/form-data" class="panel opt-add">
+  <b>엑셀 기준정보에서 가져오기</b>
+  <input type="file" name="file" accept=".xlsx,.xlsm" required>
+  <button class="btn small">가져오기</button>
+  <span class="muted small">작업일지 엑셀의 '기준정보_지우지말것' 시트 값을 읽어 없는 것만 더합니다.</span>
+</form>
+<div class="panel">
+  <h2>장비</h2>
+  {% with items=grouped.get('equipment', {}).get('', []), kind='equipment', parent='', placeholder='새 장비 (예: 엡손_승화)' %}{% include "_wl_opt.html" %}{% endwith %}
+</div>
+{% for e in grouped.get('equipment', {}).get('', []) %}
+<div class="panel equip-panel">
+  <h2>{{ e.value }}</h2>
+  <div class="equip-cols">
+    <div><h3>호기</h3>
+      {% with items=grouped.get('machine', {}).get(e.value, []), kind='machine', parent=e.value, placeholder='새 호기' %}{% include "_wl_opt.html" %}{% endwith %}</div>
+    <div><h3>원자재</h3>
+      {% with items=grouped.get('material', {}).get(e.value, []), kind='material', parent=e.value, placeholder='새 원자재' %}{% include "_wl_opt.html" %}{% endwith %}</div>
+    {% for m in grouped.get('machine', {}).get(e.value, []) %}
+    <div><h3>{{ m.value }} 프로파일</h3>
+      {% with items=grouped.get('profile', {}).get(e.value ~ '|' ~ m.value, []), kind='profile', parent=e.value ~ '|' ~ m.value, placeholder='새 프로파일' %}{% include "_wl_opt.html" %}{% endwith %}</div>
+    {% endfor %}
+  </div>
+</div>
+{% endfor %}
+
+{% elif tab == 'etc' %}
+<div class="equip-cols">
+  <div class="panel"><h2>단위</h2>
+    {% with items=grouped.get('unit', {}).get('', []), kind='unit', parent='' %}{% include "_wl_opt.html" %}{% endwith %}</div>
+  <div class="panel"><h2>프레스 호기</h2>
+    {% with items=grouped.get('press_machine', {}).get('', []), kind='press_machine', parent='' %}{% include "_wl_opt.html" %}{% endwith %}</div>
+</div>
+
+{% elif tab == 'client' %}
+<p class="muted">직원이 거래처 목록에 없는 업체 이름으로 작업을 쓰면 여기에 올라옵니다. 기존 거래처에 연결하거나 새 거래처로 등록해야 거래명세서에 들어갑니다.</p>
+<table class="grid narrow">
+  <tr><th>직원이 쓴 업체 이름</th><th class="num">작업 수</th><th>연결할 거래처</th><th></th></tr>
+  {% for u in unknown_clients %}
+  <tr><td>{{ u.client_name }}</td><td class="num">{{ u.n }}</td>
+    <td colspan="2"><form method="post" action="{{ url_for('wl.client_link') }}" class="inline">
+      <input type="hidden" name="name" value="{{ u.client_name }}">
+      <select name="target"><option value="">— 거래처 고르기 —</option><option value="__new__">＋ 새 거래처로 등록</option>
+        {% for c in clients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+      <button class="btn small">연결</button></form></td></tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">연결할 업체가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+<script>
+// 목록에서 빼기: ✕ 를 마우스로 누르면 [빼기] 로 바뀌고, 그것을 다시 마우스로 눌러야 빠진다 (Enter·Space 로는 안 됨)
+document.querySelectorAll('.opt-del button, .fab-del').forEach(b => {
+  b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); });
+  b.addEventListener('click', e => {
+    if (!(e.detail > 0 && e.isTrusted)) return;
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = '빼기'; setTimeout(() => { b.classList.remove('armed'); b.textContent = '✕'; }, 3000); return; }
+    const form = b.dataset.oid ? document.getElementById('fab-del-' + b.dataset.oid) : b.closest('form');
+    HTMLFormElement.prototype.submit.call(form);
+  });
+});
+document.querySelectorAll('.same-name').forEach(b => b.addEventListener('click', () => {
+  b.closest('tr').querySelector('input[name=to]').value = b.dataset.name;
+}));
+</script>
+{% endblock %}

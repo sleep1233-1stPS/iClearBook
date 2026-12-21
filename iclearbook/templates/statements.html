@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}거래명세서{% endblock %}
+{% block content %}
+<div class="head-row"><h1>거래명세서 · {{ month }}</h1></div>
+<form class="filters" method="get">
+  <label>월 <select name="month" onchange="this.form.submit()">
+    {% for m in months %}<option {{ 'selected' if m == month }}>{{ m }}</option>{% endfor %}
+    {% if month not in months %}<option selected>{{ month }}</option>{% endif %}
+  </select></label>
+</form>
+
+<form method="post" action="{{ url_for('main.statements_generate') }}" class="panel generate">
+  <input type="hidden" name="month" value="{{ month }}">
+  {% if pending_works %}
+    <b>명세서에 아직 안 들어간 작업 {{ pending_works }}건</b>이 있습니다.
+    <label class="check"><input type="checkbox" name="include_service" value="1"> 서비스 작업도 넣기</label>
+    <button class="btn primary">명세서 만들기</button>
+  {% else %}
+    <span class="muted">이 달 작업은 모두 명세서에 들어갔습니다.</span>
+    <label class="check"><input type="checkbox" name="include_service" value="1"> 서비스 작업도 넣기</label>
+    <button class="btn">다시 확인</button>
+  {% endif %}
+</form>
+
+<h2>발행 대기 <span class="muted">{{ waiting|length }}장 · 확인할 줄이 많은 순서</span></h2>
+<table class="grid">
+  <tr><th>거래처</th><th class="num">품목 줄</th><th>확인 필요</th><th class="num">공급가</th><th class="num">부가세</th><th class="num">합계</th><th>빠진 정보</th><th></th></tr>
+  {% for r in waiting %}
+  <tr>
+    <td><a href="{{ url_for('main.statement_detail', sid=r.s.id) }}">{{ r.s.client_name }}</a></td>
+    <td class="num">{{ r.count }}</td>
+    <td>{% if r.flags %}<span class="badge warn-badge">{{ r.flags }}줄</span>{% else %}<span class="badge ok-badge">없음</span>{% endif %}</td>
+    <td class="num">{{ r.supply | won }}</td><td class="num">{{ r.vat | won }}</td><td class="num"><b>{{ r.total | won }}</b></td>
+    <td class="warn">{{ r.missing | join(', ') }}</td>
+    <td class="actions">
+      <a class="btn small" href="{{ url_for('main.statement_detail', sid=r.s.id) }}">확인·수정</a>
+      {% if not r.flags %}
+      <form method="post" action="{{ url_for('main.statement_status', sid=r.s.id) }}" class="inline">
+        <input type="hidden" name="action" value="confirm"><input type="hidden" name="next" value="list">
+        <button class="btn small primary">확정</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8" class="muted">대기 중인 명세서가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>확정됨 <span class="muted">{{ confirmed|length }}장</span></h2>
+<table class="grid">
+  <tr><th>거래처</th><th>전표일자</th><th class="num">공급가</th><th class="num">부가세</th><th class="num">합계</th><th></th></tr>
+  {% for r in confirmed %}
+  <tr>
+    <td><a href="{{ url_for('main.statement_detail', sid=r.s.id) }}">{{ r.s.client_name }}</a></td>
+    <td>{{ r.s.issue_date }}</td>
+    <td class="num">{{ r.supply | won }}</td><td class="num">{{ r.vat | won }}</td><td class="num"><b>{{ r.total | won }}</b></td>
+    <td class="actions"><a class="btn small" href="{{ url_for('main.statement_print', sid=r.s.id) }}" target="_blank">인쇄</a>
+      <a class="btn small" href="{{ url_for('main.statement_pdf', sid=r.s.id) }}" target="_blank">PDF</a>
+      <a class="btn small primary" href="{{ url_for('main.mail_compose', sid=r.s.id) }}">메일</a></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">확정된 명세서가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+
+{% if pb_docs %}
+<h2>판매박사 판매 전표 <span class="muted">{{ pb_docs|length }}장 · 판매박사에서 가져온 이 달 판매</span></h2>
+<table class="grid">
+  <tr><th>거래처</th><th>전표일자</th><th>내용</th><th class="num">공급가</th><th class="num">부가세</th><th class="num">합계</th><th>표시</th><th></th></tr>
+  {% for d in pb_docs %}
+  <tr>
+    <td><a href="{{ url_for('main.client_ledger', cid=d.client_id) }}">{{ d.client }}</a></td>
+    <td>{{ d.date }}</td><td>{{ d.title }}</td>
+    <td class="num">{{ d.supply | won }}</td><td class="num">{{ d.vat | won }}</td><td class="num"><b>{{ d.total | won }}</b></td>
+    <td>{% if d.tax %}<span class="mark mark-tax">{{ d.tax_mark }}</span>{% endif %}{% if d.printed %}<span class="mark mark-print">명세서</span>{% endif %}</td>
+    <td class="actions"><a class="btn small" href="{{ url_for('main.pb_print', pid=d.id) }}" target="_blank">인쇄</a>
+      <a class="btn small" href="{{ url_for('main.pb_pdf', pid=d.id) }}" target="_blank">PDF</a>
+      <a class="btn small primary" href="{{ url_for('main.mail_compose_pb', pid=d.id) }}">메일</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

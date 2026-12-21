@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}일용직 {{ month }}{% endblock %}
+{% block side %}{# 표가 넓어서 왼쪽 목록 없이 #}<style>.layout { grid-template-columns: 1fr; } main { max-width: none; }</style>{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>일용직 · {{ month[:4] }}년 {{ month[5:] | int }}월</h1>
+  <div>
+    <a class="btn" href="{{ url_for('daily.index', month=prev) }}">◀ 지난달</a>
+    <form method="get" class="inline"><input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"></form>
+    <a class="btn" href="{{ url_for('daily.index', month=nxt) }}">다음달 ▶</a>
+    <a class="btn" href="{{ url_for('daily.excel', month=month) }}" title="회사에서 쓰던 일용직 급여 지급명세서 모양">엑셀 내려받기</a>
+    <a class="btn" href="{{ url_for('daily.tax_excel', month=month) }}" title="일용근로소득 지급명세서 자료 (성명·근무일수·과세소득·소득세·지방소득세)">세무서 제출용 엑셀</a>
+    <button type="button" class="btn" onclick="window.print()">인쇄</button>
+    <a class="btn" href="{{ url_for('daily.workers', month=month) }}">일용직 명단</a>
+    <a class="btn primary" href="{{ url_for('daily.worker_form', month=month) }}" data-popup data-size="emp">일용직 추가</a>
+  </div>
+</div>
+<div class="cards">
+  <div class="card"><span>일한 사람</span><b>{{ totals.people }}명</b></div>
+  <div class="card"><span>총 근무시간</span><b>{{ totals.normal | qty }}시간</b></div>
+  <div class="card"><span>급여총액</span><b>{{ totals.gross | won }}</b></div>
+  <div class="card"><span>공제 합계</span><b>{{ (totals.gross - totals.net) | won }}</b></div>
+  <div class="card"><span>지급액 합계</span><b>{{ totals.net | won }}</b></div>
+  <div class="card {{ 'unpaid-card' if totals.unpaid_net }}"><span>송금 완료 {{ totals.paid_n }}명 · 남은 송금</span><b>{{ totals.unpaid_net | won }}</b></div>
+</div>
+<form method="post" action="{{ url_for('daily.min_wage_save') }}" class="min-wage {{ 'unsure' if not min_wage_sure }} no-print">
+  <input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="year" value="{{ year }}">
+  <b>{{ year }}년 최저시급</b>
+  <input name="min_wage" value="{{ '{:,}'.format(min_wage) }}" inputmode="numeric">원
+  <button class="btn small" name="action" value="save">저장</button>
+  <button class="btn small" name="action" value="fetch" title="최저임금위원회 누리집에서 찾아봅니다">인터넷에서 가져오기</button>
+  {% if not min_wage_sure %}<span class="warn small">프로그램에 {{ year }}년 값이 없어 지난해 값을 임시로 쓰고 있습니다. 확인 후 저장해 주세요.</span>
+  {% else %}<span class="muted small">"최저시급 적용"으로 등록한 일용직은 이 값으로 계산합니다. <a href="{{ min_wage_url }}" target="_blank">최저임금위원회</a></span>{% endif %}
+</form>
+<p class="muted small">날짜 칸에 그날 일한 <b>시간</b>을 넣습니다 (8시간 = 1일). 급여총액 = 정상시간 × 시급 + 연장시간 × 시급 × 배율.
+  공제 칸을 비워 두면 자동 계산(<b>소득세등</b>: 하루 일당이 15만원을 넘는 부분 × 2.7% + 지방소득세, 1,000원 미만은 안 뗌 /
+  <b>고용보험</b>: 고용보험 공제로 체크한 사람만 0.9%)이고, 숫자를 넣으면 그 금액을 씁니다. 회색 숫자가 자동 계산 값입니다.</p>
+
+{% if rows %}
+<form method="post" action="{{ url_for('daily.save') }}" id="daily-form">
+<input type="hidden" name="month" value="{{ month }}">
+<div class="scroll">
+<table class="grid daily">
+  <tr>
+    <th rowspan="2">성명 · 시급</th>
+    {% for d in range(1, 16) %}<th class="day {{ 'sat' if weekend[d] == 5 }} {{ 'sun' if weekend[d] == 6 }}">{{ d }}</th>{% endfor %}<th class="day"></th>
+    <th>근무일수</th><th>국민연금</th><th>건강보험</th><th>요양보험</th><th rowspan="2">지급액</th><th rowspan="2">송금</th>
+  </tr>
+  <tr>
+    {% for d in range(16, 32) %}<th class="day {{ 'sat' if d <= ndays and weekend[d] == 5 }} {{ 'sun' if d <= ndays and weekend[d] == 6 }}">{{ d if d <= ndays }}</th>{% endfor %}
+    <th>연장시간</th><th>소득세등</th><th>고용보험</th><th>기타공제</th>
+  </tr>
+  {% for r in rows %}{% set w = r.w %}
+  <tbody class="worker {{ 'inactive' if not w.active }} {{ 'paid' if r.paid }}">
+  <tr>
+    <td rowspan="2" class="who"><input type="hidden" name="wid" value="{{ w.id }}">
+      <a href="{{ url_for('daily.worker_form', wid=w.id, month=month) }}" data-popup data-size="emp"><b>{{ w.name }}</b></a>
+      <div class="muted small">시급 {{ r.wage | won }}{% if w.use_min_wage %}(최저){% endif %}{% if w.employment_ins %} · 고용보험{% endif %}</div>
+      <div class="small">총액 <b>{{ r.gross | won }}</b></div></td>
+    {% for d in range(1, 16) %}<td class="day {{ 'sat' if weekend[d] == 5 }} {{ 'sun' if weekend[d] == 6 }}"><input name="h_{{ w.id }}_{{ d }}" value="{{ r.hours.get(d) | qty if r.hours.get(d) }}" inputmode="decimal"></td>{% endfor %}<td class="day"></td>
+    <td class="num">{{ (r.days | round(2)) | qty }}<span class="muted small"> ({{ r.normal | qty }}h)</span></td>
+    {% for k in ['pension', 'health', 'care'] %}<td><input class="money" name="{{ k }}_{{ w.id }}" value="{{ '{:,}'.format(r.manual[k]) if r.manual[k] is not none }}" placeholder="{{ r.auto.get(k, 0) | won }}" inputmode="numeric"></td>{% endfor %}
+    <td rowspan="2" class="num net"><b>{{ r.net | won }}</b></td>
+    <td rowspan="2" class="pay-cell"><label class="check paid-check"><input type="checkbox" name="paid_{{ w.id }}" value="1" {{ 'checked' if r.paid }}> 송금 완료</label>
+      <input type="date" name="paid_date_{{ w.id }}" value="{{ r.paid_date }}" class="paid-date" title="송금한 날">
+      <input name="memo_{{ w.id }}" value="{{ r.memo }}" placeholder="메모" class="memo"></td>
+  </tr>
+  <tr>
+    {% for d in range(16, 32) %}{% if d <= ndays %}<td class="day {{ 'sat' if weekend[d] == 5 }} {{ 'sun' if weekend[d] == 6 }}"><input name="h_{{ w.id }}_{{ d }}" value="{{ r.hours.get(d) | qty if r.hours.get(d) }}" inputmode="decimal"></td>{% else %}<td class="day off"></td>{% endif %}{% endfor %}
+    <td><input class="money" name="ot_{{ w.id }}" value="{{ r.ot | qty if r.ot }}" placeholder="0" inputmode="decimal"></td>
+    {% for k in ['income_tax', 'employment', 'other'] %}<td><input class="money" name="{{ k }}_{{ w.id }}" value="{{ '{:,}'.format(r.manual[k]) if r.manual[k] is not none }}" placeholder="{{ r.auto.get(k, 0) | won }}" inputmode="numeric"></td>{% endfor %}
+  </tr>
+  </tbody>
+  {% endfor %}
+  <tr class="total">
+    <td><b>합계</b> {{ totals.people }}명</td><td colspan="16"></td>
+    <td class="num">{{ totals.normal | qty }}h</td>
+    <td class="num">{{ totals.pension | won }}</td><td class="num">{{ totals.health | won }}</td><td class="num">{{ totals.care | won }}</td>
+    <td class="num"><b>{{ totals.net | won }}</b></td><td></td>
+  </tr>
+</table>
+</div>
+<p class="save-bar"><button class="btn primary">저장 (다시 계산)</button>
+  <span class="muted small">소득세등 {{ totals.income_tax | won }} · 고용보험 {{ totals.employment | won }} · 기타 {{ totals.other | won }}</span></p>
+</form>
+{% else %}
+<p class="muted">등록된 일용직이 없습니다. 위 "일용직 추가"로 먼저 등록해 주세요.</p>
+{% endif %}
+<script>
+// 저장 안 하고 다른 달로 가면 입력이 사라지니 알려 준다
+(function () {
+  const f = document.getElementById('daily-form'); if (!f) return;
+  let dirty = false;
+  f.addEventListener('input', () => dirty = true);
+  f.addEventListener('submit', () => dirty = false);
+  window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+  // 송금 완료를 체크하면 송금일을 오늘로
+  f.addEventListener('change', e => {
+    if (!e.target.matches('.paid-check input')) return;
+    const d = e.target.closest('td').querySelector('.paid-date');
+    if (e.target.checked && !d.value) d.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    if (!e.target.checked) d.value = '';
+    e.target.closest('tbody').classList.toggle('paid', e.target.checked);
+  });
+  // 엔터로 다음 칸
+  f.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    const all = [...f.querySelectorAll('input:not([type=hidden]):not([type=checkbox])')];
+    const i = all.indexOf(e.target); if (all[i + 1]) all[i + 1].focus();
+  });
+})();
+</script>
+{% endblock %}

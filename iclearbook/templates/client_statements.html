@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ client.name }} 명세서{% endblock %}
+{% block content %}
+{% set tab = 'statements' %}{% include "_client_tabs.html" %}
+<table class="grid">
+  <tr><th>기간</th><th>상태</th><th>전표일자</th><th class="num">공급가</th><th class="num">부가세</th><th class="num">합계</th><th>메일</th><th>세금계산서</th><th></th></tr>
+  {% for i in items %}
+  <tr>
+    <td><a href="{{ url_for('main.statement_detail', sid=i.s.id) }}">{{ i.s.period_start[:7] }}</a></td>
+    <td><span class="badge {{ 'ok-badge' if i.s.status == '확정' else 'warn-badge' }}">{{ i.s.status }}</span></td>
+    <td>{{ i.s.issue_date }}</td>
+    <td class="num">{{ i.supply | won }}</td><td class="num">{{ i.vat | won }}</td><td class="num"><b>{{ i.total | won }}</b></td>
+    <td>{{ '보냄' if i.s.sent_at else '' }}</td>
+    <td>{{ '발급' if i.s.tax_status == '발급' else '' }}</td>
+    <td class="actions"><a class="btn small" href="{{ url_for('main.statement_print', sid=i.s.id) }}" target="_blank">인쇄</a></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="9" class="muted">명세서가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

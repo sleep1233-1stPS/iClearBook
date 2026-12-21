@@ -1,0 +1,158 @@
+{% extends "work_base.html" %}
+{% block title %}{{ w.job_name or '새 작업' }}{% endblock %}
+{% block content %}
+{% set ro = 'disabled' if readonly else '' %}
+<div class="head-row">
+  <h1>{% if wid %}작업 {% if w.source_no %}No.{{ w.source_no }}{% endif %} <span class="muted small">{{ w.ledger_name }}</span>{% else %}새 작업{% endif %}</h1>
+  <a class="btn" href="{{ url_for('work.index', month=(w.work_date or today)[:7]) }}">목록으로</a>
+</div>
+{% if readonly %}<div class="flash error">{{ readonly }}</div>{% endif %}
+{% if conflict %}<div class="flash error">{{ conflict }}</div>{% endif %}
+<form method="post" id="work-form" autocomplete="off">
+  <input type="hidden" name="updated_at" value="{{ w.updated_at or '' }}">
+  {% if conflict %}<input type="hidden" name="force" value="1">{% endif %}
+  <fieldset class="panel work-part" {{ ro }}>
+    <legend>디자인 파트</legend>
+    <div class="work-grid">
+      <label>일자 * <input type="date" name="work_date" value="{{ w.work_date or '' }}" required></label>
+      <label>작성자 <select name="writer">
+        {% for n in employees %}<option {{ 'selected' if n == w.writer }}>{{ n }}</option>{% endfor %}
+        {% if w.writer and w.writer not in employees %}<option selected>{{ w.writer }}</option>{% endif %}
+      </select></label>
+      <label class="span2">업체(원청) * <input name="client_name" id="client" list="client-list" value="{{ w.client_name or '' }}" required placeholder="거래처 이름을 치면 목록이 나와요">
+        <small class="hint warn" id="client-new" hidden>거래처 목록에 없는 이름입니다. 저장하면 관리자가 확인해서 연결합니다.</small></label>
+      <label class="span2">작업명 * <input name="job_name" value="{{ w.job_name or '' }}" required placeholder="예: 협회장배 티셔츠"></label>
+      <label class="span2">발주량 <input name="order_qty" value="{{ w.order_qty or '' }}" placeholder="예: 반팔상의 24장, 200개"></label>
+      <label class="check-line span4"><input type="checkbox" name="sample" value="1" {{ 'checked' if w.sample }}> 샘플·테스트 (빨간색 표시. 거래명세서에는 들어가고, 청구할지는 명세서에서 확인)</label>
+    </div>
+  </fieldset>
+
+  <fieldset class="panel work-part" {{ ro }}>
+    <legend>프린트 파트</legend>
+    <div class="work-grid">
+      <label>작성자 <select name="print_writer">
+        <option value="">—</option>
+        {% for n in employees %}<option {{ 'selected' if n == w.print_writer }}>{{ n }}</option>{% endfor %}
+        {% if w.print_writer and w.print_writer not in employees %}<option selected>{{ w.print_writer }}</option>{% endif %}
+      </select></label>
+      <label>작업량 <span class="qty-unit"><input name="work_qty" value="{{ w.work_qty | qty if w.work_qty not in (none, '') else '' }}" inputmode="decimal" placeholder="예: 41.6">
+        <select name="unit">{% for u in opts.unit %}<option {{ 'selected' if u == w.unit }}>{{ u }}</option>{% endfor %}
+          {% if w.unit and w.unit not in opts.unit %}<option selected>{{ w.unit }}</option>{% endif %}</select></span></label>
+      <label>장비 <select name="equipment" id="equipment" data-value="{{ w.equipment or '' }}"></select></label>
+      <label>호기 <select name="machine" id="machine" data-value="{{ w.machine or '' }}"></select></label>
+      <label>프로파일 <select name="profile" id="profile" data-value="{{ w.profile or '' }}"></select></label>
+      <label>원자재 <select name="material" id="material" data-value="{{ w.material or '' }}"></select></label>
+      <label>인쇄 완료날짜 <span class="date-today"><input type="date" name="print_done" value="{{ w.print_done or '' }}"><button type="button" class="btn small set-today">오늘</button></span></label>
+      <label class="span2">프린트 특이사항 <input name="print_note" value="{{ w.print_note or '' }}" placeholder="예: 커팅 포함"></label>
+    </div>
+  </fieldset>
+
+  <fieldset class="panel work-part" {{ ro }}>
+    <legend>프레스 파트</legend>
+    <div class="work-grid">
+      <label class="span2">원단 <input name="fabric" id="fabric" list="fabric-list" value="{{ w.fabric or '' }}" placeholder="원단 이름을 치면 목록이 나와요">
+        <small class="hint warn" id="fabric-new" hidden>목록에 없는 원단입니다. 저장하면 '확인 필요'로 관리자에게 넘어가요. 비슷한 이름이 있으면 목록에서 골라 주세요.</small>
+        <small class="hint muted" id="fabric-pending" hidden>관리자 확인을 기다리는 원단입니다.</small></label>
+      <label>호기 <select name="press_machine"><option value="">—</option>
+        {% for m in opts.press_machine %}<option {{ 'selected' if m == w.press_machine }}>{{ m }}</option>{% endfor %}
+        {% if w.press_machine and w.press_machine not in opts.press_machine %}<option selected>{{ w.press_machine }}</option>{% endif %}</select></label>
+      <label>온도 <input name="temperature" value="{{ w.temperature or '' }}" inputmode="numeric"></label>
+      <label>속도 <input name="speed" value="{{ w.speed or '' }}" inputmode="numeric"></label>
+      <label>프레스 완료날짜 <span class="date-today"><input type="date" name="press_done" value="{{ w.press_done or '' }}"><button type="button" class="btn small set-today">오늘</button></span></label>
+      <label class="span2">프레스 특이사항 <input name="press_note" value="{{ w.press_note or '' }}" placeholder="예: 언더지 포함"></label>
+      <label class="span4">특이사항 <input name="note" value="{{ w.note or '' }}"></label>
+    </div>
+  </fieldset>
+
+  {% if not readonly %}
+  <div class="form-actions">
+    <button class="btn primary">저장</button>
+    {% if not wid %}<button class="btn" name="again" value="1">저장하고 하나 더 쓰기</button>{% endif %}
+    <a class="btn" href="{{ url_for('work.index', month=(w.work_date or today)[:7]) }}">취소</a>
+  </div>
+  {% endif %}
+</form>
+{% if wid and not readonly %}
+<div class="delone work-del" data-delone>
+  <form method="post" action="{{ url_for('work.delete', wid=wid) }}"></form>
+  <button type="button" class="btn small danger bd-open" tabindex="-1">이 작업 지우기</button>
+  <span class="bd-ask" hidden><b class="warn">정말 지울까요?</b>
+    <button type="button" class="btn small danger bd-yes" tabindex="-1">삭제하기</button>
+    <button type="button" class="btn small bd-no">취소</button></span>
+</div>
+<script defer src="{{ url_for('static', filename='bulkdel.js') }}"></script>
+{% endif %}
+{% if wid %}<p class="muted small">처음 입력 {{ w.created_by or '-' }}{% if w.updated_by %} · 마지막 저장 {{ w.updated_by }} {{ (w.updated_at or '')[:16] | replace('T', ' ') }}{% endif %}</p>{% endif %}
+
+<datalist id="client-list">{% for c in clients %}<option value="{{ c }}">{% endfor %}</datalist>
+<datalist id="fabric-list"></datalist>
+<script>
+(function () {
+  const OPTS = {{ opts | tojson }};
+  const OWNER = {{ fabric_owner | tojson }};
+  const PENDING = new Set({{ pending | list | tojson }});
+  const CLIENTS = new Set({{ clients | tojson }});
+  const SEP = '|';
+  const $ = id => document.getElementById(id);
+  const eq = $('equipment'), mc = $('machine'), pf = $('profile'), mt = $('material');
+
+  function fill(sel, items, keep) {
+    // 기존 기록에 목록에 없는 값이 있으면 지우지 않고 그대로 보여 준다
+    const v = keep !== undefined ? keep : sel.value;
+    sel.innerHTML = '';
+    sel.add(new Option('—', ''));
+    (items || []).forEach(x => sel.add(new Option(x, x)));
+    if (v && !(items || []).includes(v)) sel.add(new Option(v + ' (목록에 없음)', v));
+    sel.value = v || '';
+    if (sel.value !== (v || '')) sel.value = '';
+  }
+  function onEquipment(first) {
+    fill(mc, OPTS.machine[eq.value], first ? mc.dataset.value : '');
+    fill(mt, OPTS.material[eq.value], first ? mt.dataset.value : '');
+    onMachine(first);
+  }
+  function onMachine(first) {
+    fill(pf, OPTS.profile[eq.value + SEP + mc.value], first ? pf.dataset.value : '');
+  }
+  fill(eq, OPTS.equipment, eq.dataset.value);
+  onEquipment(true);
+  eq.addEventListener('change', () => onEquipment(false));
+  mc.addEventListener('change', () => onMachine(false));
+
+  // 원단: 고른 업체가 맡긴 원단 → 회사 원단 → 나머지 순으로 보여 준다
+  const client = $('client'), fabric = $('fabric'), flist = $('fabric-list');
+  function fabricList() {
+    const c = client.value.trim();
+    const all = OPTS.fabric.slice();
+    const rank = f => OWNER[f] === c && c ? 0 : (!OWNER[f] ? 1 : 2);
+    all.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'ko'));
+    flist.innerHTML = '';
+    all.forEach(f => { const o = document.createElement('option'); o.value = f;
+      if (OWNER[f]) o.label = OWNER[f] + ' 원단'; flist.appendChild(o); });
+  }
+  function checkNames() {
+    const f = fabric.value.trim(), c = client.value.trim();
+    $('fabric-new').hidden = !f || OPTS.fabric.includes(f);
+    $('fabric-pending').hidden = !(f && PENDING.has(f));
+    $('client-new').hidden = !c || CLIENTS.has(c);
+  }
+  client.addEventListener('change', () => { fabricList(); checkNames(); });
+  client.addEventListener('input', checkNames);
+  fabric.addEventListener('input', checkNames);
+  fabricList(); checkNames();
+
+  document.querySelectorAll('.set-today').forEach(b => b.addEventListener('click', () => {
+    b.previousElementSibling.value = '{{ today }}';
+  }));
+  // Enter 로 실수 저장 방지: 입력 칸에서 Enter 는 다음 칸으로
+  document.getElementById('work-form').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+      e.preventDefault();
+      const f = [...e.currentTarget.querySelectorAll('input:not([type=hidden]):not([disabled]), select')];
+      const i = f.indexOf(e.target);
+      if (f[i + 1]) f[i + 1].focus();
+    }
+  });
+})();
+</script>
+{% endblock %}

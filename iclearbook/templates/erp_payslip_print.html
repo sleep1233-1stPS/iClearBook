@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>급여명세서 인쇄</title>
+  <style>
+    body { margin: 0; font-family: "Malgun Gothic", sans-serif; background: #eef1f5; }
+    .bar { padding: 12px 20px; background: #1e3a5f; color: #fff; display: flex; gap: 12px; align-items: center; }
+    .bar button { font: inherit; padding: 6px 16px; border-radius: 5px; border: 0; cursor: pointer; }
+    .page { background: #fff; width: 190mm; margin: 14px auto; padding: 10mm; box-sizing: border-box; text-align: center; }
+    .page img { max-width: 100%; max-height: 260mm; }
+    .page iframe { width: 100%; height: 260mm; border: 0; }
+    @page { size: A4; margin: 10mm; }
+    @media print {
+      body { background: #fff; }
+      .bar { display: none; }
+      .page { margin: 0; padding: 0; width: auto; page-break-after: always; }
+      .page:last-child { page-break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+<div class="bar"><b>급여명세서 인쇄 · {{ rows|length }}장</b><button onclick="window.print()">인쇄하기</button>
+  <span>한 장에 한 사람씩 나옵니다.</span></div>
+{% for r in rows %}
+<div class="page">
+  {% if r.mime.startswith('image/') %}<img src="{{ url_for('erp.payslip_file', pid=r.id) }}" alt="{{ r.emp_name or r.filename }}">
+  {% else %}<iframe src="{{ url_for('erp.payslip_file', pid=r.id) }}"></iframe>{% endif %}
+</div>
+{% else %}
+<p style="padding:20px">인쇄할 급여명세서를 체크해 주세요.</p>
+{% endfor %}
+<script>
+// 그림이 다 뜨면 인쇄 창을 연다
+window.addEventListener('load', () => { if (document.querySelector('.page img')) setTimeout(() => window.print(), 300); });
+</script>
+</body>
+</html>

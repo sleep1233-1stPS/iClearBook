@@ -1,0 +1,28 @@
+{% extends "popup.html" if popup else "base.html" %}
+{% block title %}급여명세서 보내기{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="popup-head own-x is-mail">
+  <h1>급여명세서 보내기</h1>
+  <span>{{ emp.name }} · {{ p.month[:4] }}년 {{ p.month[5:] | int }}월</span>
+  {% if popup %}<button type="button" class="head-x" title="닫기" onclick="parent.postMessage({type: 'icb-close'}, '*')">✕</button>{% endif %}
+</div>
+<form method="post" action="{{ url_for('erp.payslip_send') }}">
+  {% if popup %}<input type="hidden" name="popup" value="1">{% endif %}
+  <input type="hidden" name="month" value="{{ p.month }}">
+  <input type="hidden" name="ids" value="{{ p.id }}">
+  <input type="hidden" name="resend" value="1">
+  <table class="grid mail-preview">
+    <tr><th>받는 사람</th><td>{{ emp.name }} &lt;{{ emp.email }}&gt;</td></tr>
+    <tr><th>제목</th><td>{{ subject }}</td></tr>
+    <tr><th>본문</th><td><pre class="mail-body">{{ body }}</pre></td></tr>
+    <tr><th>첨부</th><td>{{ p.filename }}</td></tr>
+  </table>
+  {% if p.sent_at %}<p class="muted">{{ p.sent_at }} 에 {{ p.sent_to }} 로 이미 보냈습니다. 다시 보내면 한 번 더 갑니다.</p>{% endif %}
+  <p class="slip-actions"><button class="btn primary">{{ '다시 보내기' if p.sent_at else '보내기' }}</button>
+    <span class="muted small">제목·본문은 급여명세서 화면 아래 "메일 제목·본문 양식"에서 바꿉니다.</span></p>
+</form>
+{% if p.mime.startswith('image/') %}<img class="payslip-full" src="{{ url_for('erp.payslip_file', pid=p.id) }}" alt="급여명세서">
+{% else %}<iframe class="payslip-full" src="{{ url_for('erp.payslip_file', pid=p.id) }}"></iframe>{% endif %}
+{% if popup %}<script>parent.postMessage({type: 'icb-own-x'}, '*');</script>{% endif %}
+{% endblock %}

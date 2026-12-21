@@ -1,0 +1,18 @@
+<div class="head-row">
+  <h1>작업일지 설정</h1>
+  <div>
+    <a class="btn" href="{{ url_for('work.index') if wl_only else url_for('main.works') }}">작업 목록</a>
+    <a class="btn" href="{{ url_for('work.index') }}" target="_blank" title="직원들이 보는 화면을 새 탭으로">직원 작업일지 화면 열기</a>
+  </div>
+</div>
+<div class="tabs">
+  <a href="{{ url_for('wl.lists', tab='fabric') }}" class="{{ 'on' if wl_tab == 'fabric' }}">원단 목록·정리{% if pending_n %} <span class="badge warn-badge">{{ pending_n }}</span>{% endif %}</a>
+  <a href="{{ url_for('wl.lists', tab='machine') }}" class="{{ 'on' if wl_tab == 'machine' }}">장비·호기·프로파일·원자재</a>
+  <a href="{{ url_for('wl.lists', tab='etc') }}" class="{{ 'on' if wl_tab == 'etc' }}">단위·프레스 호기</a>
+  <a href="{{ url_for('wl.lists', tab='client') }}" class="{{ 'on' if wl_tab == 'client' }}">거래처 연결{% if client_n %} <span class="badge warn-badge">{{ client_n }}</span>{% endif %}</a>
+  {% if wl_only %}<a href="{{ url_for('wl.excel') }}" class="{{ 'on' if wl_tab == 'excel' }}">엑셀 불러오기</a>{% endif %}
+  {% if wl_only %}<a href="{{ url_for('wl.names') }}" class="{{ 'on' if wl_tab == 'names' }}">직원·거래처 이름</a>{% endif %}
+  <a href="{{ url_for('wl.access') }}" class="{{ 'on' if wl_tab == 'access' }}">{{ '직원 PC 연결' if wl_only else '직원 접속' }}</a>
+  {% if wl_only %}<a href="{{ url_for('upd.page') }}" class="{{ 'on' if wl_tab == 'update' }}">업데이트{% if update_new %} <span class="badge warn-badge">새 버전</span>{% endif %}</a>{% endif %}
+  {% if not wl_only %}<a href="{{ url_for('wl.folder') }}" class="{{ 'on' if wl_tab == 'folder' }}">서버 폴더에서 가져오기</a>{% endif %}
+</div>

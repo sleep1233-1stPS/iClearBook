@@ -1,0 +1,56 @@
+{# presets: 분류별 dict, client_id: 업체 id 또는 None #}
+{% for cat in CATEGORIES %}
+<section class="preset-group">
+  <h3>{{ cat }}</h3>
+  <table class="grid presets">
+    <tr><th>품목명</th><th>단위</th><th class="num">단가(원)</th><th></th></tr>
+    {% for p in presets[cat] %}
+    <tr>
+      <form method="post" action="{{ url_for('main.preset_update', pid=p.id) }}" id="pf{{ p.id }}"></form>
+      <td class="c-name"><input form="pf{{ p.id }}" name="name" value="{{ p.name }}"></td>
+      <td><select form="pf{{ p.id }}" name="unit">
+        {% for u in UNITS %}<option {{ 'selected' if u == p.unit }}>{{ u }}</option>{% endfor %}
+        {% if p.unit not in UNITS %}<option selected>{{ p.unit }}</option>{% endif %}
+      </select></td>
+      <td class="c-price"><input form="pf{{ p.id }}" name="unit_price" class="num" value="{{ p.unit_price | won }}"
+                 {% if p.parts %}readonly title="구성 부위 단가의 합으로 자동 계산됩니다"{% endif %}></td>
+      <td class="actions">
+        <button form="pf{{ p.id }}" class="btn small">저장</button>
+        <form method="post" action="{{ url_for('main.preset_delete', pid=p.id) }}" class="inline"
+              onsubmit="return confirm('이 프리셋을 지울까요?')"><button class="btn small danger">삭제</button></form>
+      </td>
+    </tr>
+    {% if cat == '유니폼' %}
+    <tr class="parts-row"><td colspan="4">
+      <span class="muted">구성:</span>
+      {% for part in p.parts %}
+        <span class="chip">{{ part.name }}{% if part.qty > 1 %} ×{{ part.qty }}{% endif %} {{ (part.unit_price * part.qty) | won }}
+          <form method="post" action="{{ url_for('main.preset_part_delete', ppid=part.id) }}" class="inline">
+            <button class="chip-x" title="빼기">×</button></form></span>
+        {% if not loop.last %}+{% endif %}
+      {% else %}<span class="muted">(없음: 단가를 직접 입력)</span>{% endfor %}
+      {% if presets['재단'] %}
+      <form method="post" action="{{ url_for('main.preset_part_add', pid=p.id) }}" class="inline part-add">
+        <select name="part_id">{% for c in presets['재단'] %}<option value="{{ c.id }}">{{ c.name }} ({{ c.unit_price | won }})</option>{% endfor %}</select>
+        <input name="qty" value="1" class="tiny" title="수량">
+        <button class="btn small">+ 재단 부위 넣기</button>
+      </form>
+      {% endif %}
+    </td></tr>
+    {% endif %}
+    {% endfor %}
+    <tr class="add-row">
+      <form method="post" action="{{ url_for('main.preset_add') }}" id="add-{{ cat }}">
+        <input type="hidden" name="client_id" value="{{ client_id or '' }}">
+        <input type="hidden" name="category" value="{{ cat }}">
+      </form>
+      <td class="c-name"><input form="add-{{ cat }}" name="name" placeholder="{{ {'인쇄':'예: 인쇄','재단':'예: 반팔상의, 하의','유니폼':'예: 반팔세트','부속':'예: 주머니, 지퍼','기타':'예: 종이출력'}[cat] }}"></td>
+      <td><select form="add-{{ cat }}" name="unit">
+        {% for u in UNITS %}<option {{ 'selected' if (cat=='인쇄' and u=='야드') or (cat=='유니폼' and u=='벌') or (cat in ('재단', '부속') and u=='장') }}>{{ u }}</option>{% endfor %}
+      </select></td>
+      <td class="c-price"><input form="add-{{ cat }}" name="unit_price" class="num" placeholder="0"></td>
+      <td><button form="add-{{ cat }}" class="btn small primary">+ 추가</button></td>
+    </tr>
+  </table>
+</section>
+{% endfor %}

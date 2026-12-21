@@ -1,0 +1,821 @@
+"""작업일지 화면.
+
+- work (/work): 직원용. 다른 PC에서 사내 네트워크로 접속하면 이 화면만 열린다 (장부·급여 등은 막힘).
+- wl (/works/setup): 관리자용. 기준 목록(장비·호기·프로파일·원자재·원단 …) 관리, 원단 이름 정리, 직원 접속 설정.
+"""
+import datetime as dt
+import json
+import ipaddress
+import os
+import re
+import socket
+from urllib.parse import quote
+
+import openpyxl
+from flask import (Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request,
+                   session, url_for)
+
+from . import worklog as wlg
+from .db import get_db, get_settings, save_settings
+
+bp = Blueprint("work", __name__, url_prefix="/work")
+admin = Blueprint("wl", __name__, url_prefix="/works/setup")
+
+LOCAL_ADDRS = {"127.0.0.1", "::1", "localhost"}
+
+
+def is_local():
+    """이 PC(서버)에서 연 화면인가. 다른 PC에서 들어오면 작업일지 화면만 허용한다."""
+    addr = request.remote_addr or ""
+    if addr in LOCAL_ADDRS:
+        return True
+    try:
+        return ipaddress.ip_address(addr).is_loopback
+    except ValueError:
+        return False
+
+
+def guard():
+    """앱 전체 before_request: 다른 PC에서 온 요청은 작업일지(work.*)와 화면 꾸밈(static)만 통과."""
+    if is_local():
+        return None
+    ep = request.endpoint or ""
+    if ep.startswith("work.") or ep == "static":
+        return None
+    if ep == "main.home":
+        return redirect(url_for("work.index"))
+    abort(403)
+
+
+def guard_worklog():
+    """작업일지 전용 프로그램(서버 PC): 누구나 작업일지(work.*), 이 PC에서만 작업일지 설정(wl.*). 장부·ERP 는 없음."""
+    ep = request.endpoint or ""
+    if ep.startswith("work.") or ep == "static":
+        return None
+    if is_local():
+        if ep.startswith("upd.") or (ep.startswith("wl.") and ep != "wl.folder" and not ep.startswith("wl.folder_")):
+            return None
+        return redirect(url_for("wl.lists"))
+    return redirect(url_for("work.sheet"))
+
+
+def _today():
+    return dt.date.today().isoformat()
+
+
+def _month():
+    m = request.args.get("month", "")
+    if len(m) == 7 and m[4] == "-":
+        return m
+    return _today()[:7] if m != "all" else "all"
+
+
+def _employees(db):
+    return [r["name"] for r in db.execute(
+        "SELECT name FROM employees WHERE COALESCE(leave_date, '') = '' ORDER BY name")]
+
+
+def _who():
+    return session.get("work_who", "")
+
+
+# ---------- 직원용 ----------
+
+# 직원 이름 고르기 단계는 없앴다 (사용자 요청 2026-12-21): 작성자는 표 안에서 직접 적는다.
+# /work/who 는 남겨 두지만 링크하지 않는다. 고르지 않으면 _who() 는 빈 값.
+
+
+@bp.route("/who", methods=["GET", "POST"])
+def who():
+    db = get_db()
+    names = _employees(db)
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        if name not in names:
+            flash("목록에서 이름을 골라 주세요.", "error")
+        else:
+            session["work_who"] = name
+            session.permanent = True
+            nxt = request.form.get("next", "")
+            return redirect(nxt if nxt.startswith("/work") else url_for("work.sheet"))
+    return render_template("work_who.html", names=names, current=_who(), next=request.args.get("next", ""))
+
+
+@bp.route("/")
+def index():
+    db = get_db()
+    month = _month()
+    q = request.args.get("q", "").strip()
+    stage = request.args.get("stage", "")
+    mine = request.args.get("mine", "")
+    where, args = ["1 = 1"], []
+    if month != "all" and not q:
+        where.append("substr(w.work_date, 1, 7) = ?")
+        args.append(month)
+    if q:  # 리오더·예전 작업 찾기: 모든 달에서 찾는다
+        where.append("(w.client_name LIKE ? OR w.job_name LIKE ? OR w.fabric LIKE ? OR w.order_qty LIKE ?)")
+        args += [f"%{q}%"] * 4
+    if mine:
+        where.append("(w.writer = ? OR w.print_writer = ? OR w.created_by = ? OR w.updated_by = ?)")
+        args += [_who()] * 4
+    rows = db.execute(
+        f"""SELECT w.*, EXISTS (SELECT 1 FROM statement_lines l WHERE l.work_log_id = w.id) AS locked
+            FROM work_logs w WHERE {' AND '.join(where)}
+            ORDER BY w.work_date DESC, w.source_file != '{wlg.PROGRAM_SOURCE}', w.source_no DESC LIMIT 1000""",
+        args).fetchall()
+    works = [{**dict(r), "stage": wlg.stage(r)} for r in rows]
+    counts = {s: sum(1 for w in works if w["stage"] == s) for s in ("접수", "인쇄 완료", "완료")}
+    if stage:
+        works = [w for w in works if w["stage"] == stage]
+    months = [r[0] for r in db.execute(
+        "SELECT DISTINCT substr(work_date, 1, 7) FROM work_logs WHERE work_date IS NOT NULL ORDER BY 1 DESC")]
+    if _today()[:7] not in months:
+        months.insert(0, _today()[:7])
+    return render_template("work_list.html", works=works, month=month, months=months, q=q, stage=stage,
+                           mine=mine, counts=counts, who=_who(), program=wlg.PROGRAM_SOURCE)
+
+
+def _form_values():
+    f = request.form
+    v = {k: f.get(k, "").strip() for k in wlg.WORK_FIELDS}
+    for k in ("work_date", "print_done", "press_done"):
+        v[k] = v[k] or None
+    try:
+        v["work_qty"] = float(v["work_qty"].replace(",", "")) if v["work_qty"] else None
+    except ValueError:
+        v["work_qty"] = None
+    v["client_name"] = wlg.clean(v["client_name"])
+    v["fabric"] = wlg.clean(v["fabric"])
+    v["sample"] = bool(f.get("sample"))
+    return v
+
+
+def _check(v):
+    errors = []
+    if not v["work_date"]:
+        errors.append("일자를 넣어 주세요.")
+    if not v["client_name"]:
+        errors.append("업체(원청)를 골라 주세요.")
+    if not v["job_name"]:
+        errors.append("작업명을 넣어 주세요.")
+    if request.form.get("work_qty", "").strip() and v["work_qty"] is None:
+        errors.append("작업량은 숫자로 넣어 주세요 (예: 41.6).")
+    return errors
+
+
+def _render_form(db, work, wid=None, readonly="", conflict=None):
+    opts = wlg.add_used_values(db, wlg.options(db))
+    fabric_owner = {r["value"]: r["client_name"] or "" for r in wlg.fabric_rows(db)}
+    pending = {r["value"] for r in wlg.fabric_rows(db) if r["status"]}
+    return render_template("work_form.html", w=work, wid=wid, opts=opts, clients=_list_clients(db),
+                           fabric_owner=fabric_owner, pending=pending, readonly=readonly, conflict=conflict,
+                           who=_who(), employees=_list_people(db), today=_today())
+
+
+def _list_people(db):
+    """작성자 목록: 직원 + 작업 기록에 적힌 작성자 이름."""
+    return wlg.used_names(db, _employees(db), ("writer", "print_writer"))
+
+
+def _list_clients(db):
+    """업체 목록: 거래처 + 작업 기록에 적힌 업체 이름."""
+    base = [r["name"] for r in db.execute("SELECT name FROM clients ORDER BY name")]
+    return wlg.used_names(db, base, ("client_name",))
+
+
+@bp.route("/new", methods=["GET", "POST"])
+@bp.route("/<int:wid>", methods=["GET", "POST"])
+def form(wid=None):
+    db = get_db()
+    row = None
+    if wid:
+        row = db.execute("SELECT * FROM work_logs WHERE id = ?", (wid,)).fetchone()
+        if row is None:
+            abort(404)
+    readonly = ""
+    if row is not None and wlg.in_statement(db, wid):
+        readonly = "거래명세서에 들어간 작업이라 여기서는 고칠 수 없습니다. 고칠 내용은 관리자에게 알려 주세요."
+    elif row is not None and row["source_file"] != wlg.PROGRAM_SOURCE:
+        readonly = f"예전 엑셀 작업일지({row['source_file']})에서 불러온 작업이라 보기만 됩니다."
+
+    if request.method == "POST":
+        if readonly:
+            flash(readonly, "error")
+            return redirect(url_for("work.form", wid=wid))
+        v = _form_values()
+        errors = _check(v)
+        if row is not None and (request.form.get("updated_at") or "") != (row["updated_at"] or "") \
+                and not request.form.get("force"):
+            conflict = f"{row['updated_by'] or '다른 직원'}님이 {(row['updated_at'] or '')[11:16]}에 이 작업을 먼저 고쳤습니다. " \
+                       "아래는 내가 넣은 내용입니다. 확인 후 다시 저장하면 내 내용으로 저장됩니다."
+            return _render_form(db, {**dict(row), **v, "sample": 1 if v["sample"] else 0},
+                                wid, conflict=conflict)
+        if errors:
+            for e in errors:
+                flash(e, "error")
+            base = dict(row) if row is not None else {}
+            return _render_form(db, {**base, **v, "sample": 1 if v["sample"] else 0}, wid)
+        if (v["work_qty"] is not None or v["print_done"] or v["equipment"]) and not v["print_writer"]:
+            v["print_writer"] = _who()
+        wid = wlg.save_work(db, v, wid, who=_who())
+        flash("저장했습니다.")
+        if request.form.get("again"):
+            return redirect(url_for("work.form"))
+        return redirect(url_for("work.index", month=(v["work_date"] or "")[:7]))
+
+    if row is None:
+        work = {f: "" for f in wlg.WORK_FIELDS}
+        work.update(work_date=_today(), writer=_who(), temperature=wlg.DEFAULT_TEMPERATURE, unit="야드",
+                    ledger_status="", sample=0, updated_at="", source_no="")
+        copy = request.args.get("copy", type=int)  # 리오더: 예전 작업을 복사해서 새로 쓴다
+        if copy:
+            src = db.execute("SELECT * FROM work_logs WHERE id = ?", (copy,)).fetchone()
+            if src:
+                for f in wlg.WORK_FIELDS:
+                    if f not in ("work_date", "writer", "print_done", "press_done", "print_writer", "work_qty"):
+                        work[f] = src[f] or ""
+                work["note"] = (f"리오더 ({src['ledger_name']}) " + (src["note"] or "")).strip()
+        return _render_form(db, work)
+    return _render_form(db, dict(row), wid, readonly=readonly)
+
+
+@bp.route("/<int:wid>/done/<part>", methods=["POST"])
+def done(wid, part):
+    """목록에서 [인쇄 완료]/[프레스 완료] 를 누르면 오늘 날짜로 표시한다."""
+    db = get_db()
+    row = db.execute("SELECT * FROM work_logs WHERE id = ?", (wid,)).fetchone()
+    if row is None or part not in ("print", "press"):
+        abort(404)
+    if row["source_file"] != wlg.PROGRAM_SOURCE or wlg.in_statement(db, wid):
+        flash("이 작업은 여기서 고칠 수 없습니다.", "error")
+    else:
+        col = f"{part}_done"
+        extra = ", print_writer = COALESCE(NULLIF(print_writer, ''), :who)" if part == "print" else ""
+        db.execute(f"UPDATE work_logs SET {col} = :d, updated_by = :who, updated_at = :t{extra} WHERE id = :id",
+                   {"d": _today(), "who": _who(), "t": dt.datetime.now().isoformat(timespec="seconds"), "id": wid})
+        db.commit()
+    return redirect(request.referrer or url_for("work.index"))
+
+
+@bp.route("/<int:wid>/delete", methods=["POST"])
+def delete(wid):
+    db = get_db()
+    row = db.execute("SELECT * FROM work_logs WHERE id = ?", (wid,)).fetchone()
+    if row is None:
+        abort(404)
+    if row["source_file"] != wlg.PROGRAM_SOURCE or wlg.in_statement(db, wid):
+        flash("이 작업은 지울 수 없습니다 (거래명세서에 들어갔거나 예전 엑셀 작업).", "error")
+        return redirect(url_for("work.form", wid=wid))
+    db.execute("DELETE FROM work_logs WHERE id = ?", (wid,))
+    db.commit()
+    flash(f"작업 '{row['ledger_name']}' 을(를) 지웠습니다.")
+    return redirect(url_for("work.index", month=(row["work_date"] or "")[:7]))
+
+
+# ---------- 표(엑셀식) 입력 ----------
+
+SHEET_FIELDS = wlg.WORK_FIELDS + ["sample"]
+
+
+def _sheet_row(r, locked):
+    d = {f: ("" if r[f] is None else r[f]) for f in wlg.WORK_FIELDS}
+    if r["work_qty"] is not None:
+        d["work_qty"] = f"{r['work_qty']:g}"
+    d.update(id=r["id"], source_no=r["source_no"], ledger_name=r["ledger_name"] or "", updated_at=r["updated_at"] or "",
+             sample="샘플" if r["sample"] else "", locked=bool(locked), meta=_load_meta(r["sheet_meta"]))
+    return d
+
+
+_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+_FX = re.compile(r"[=+]?[\d.,+\-*/() ×÷xX]{1,200}")
+
+
+def _load_meta(text):
+    try:
+        m = json.loads(text or "{}")
+    except ValueError:
+        return {}
+    return m if isinstance(m, dict) else {}
+
+
+def _clean_meta(m):
+    """표 입력의 꾸밈 정보: fx(칸별 수식), bg/fg(칸별 또는 줄 전체 '_row' 의 바탕·글자 색)."""
+    out = {}
+    if not isinstance(m, dict):
+        return ""
+    keys = set(wlg.WORK_FIELDS) | {"sample"}
+    for kind, ok in (("fx", _FX), ("bg", _COLOR), ("fg", _COLOR)):
+        part = m.get(kind)
+        if not isinstance(part, dict):
+            continue
+        good = {k: v for k, v in part.items()
+                if (k in keys or (kind != "fx" and k == "_row")) and isinstance(v, str) and ok.fullmatch(v)}
+        if good:
+            out[kind] = good
+    return json.dumps(out, ensure_ascii=False) if out else ""
+
+
+def _month_rows(db, month):
+    rows = db.execute(
+        """SELECT w.*, EXISTS (SELECT 1 FROM statement_lines l WHERE l.work_log_id = w.id) AS locked
+           FROM work_logs w WHERE w.source_file = ? AND substr(w.work_date, 1, 7) = ?
+           ORDER BY w.work_date, w.source_no""", (wlg.PROGRAM_SOURCE, month)).fetchall()
+    return [_sheet_row(r, r["locked"]) for r in rows]
+
+
+@bp.route("/sheet/rows")
+def sheet_rows():
+    """다른 사람이 저장·고친·지운 작업을 화면에 반영하려고 그 달 작업을 다시 읽는다."""
+    month = _month()
+    if month == "all":
+        month = _today()[:7]
+    return jsonify(rows=_month_rows(get_db(), month))
+
+
+def _conflict(res, row):
+    """같은 작업을 다른 사람이 먼저 저장했을 때: 그 사람이 저장한 내용을 같이 돌려줘서 화면에서 고르게 한다."""
+    if row is None:
+        res.update(ok=False, conflict=True, deleted=True, error="다른 사람이 지운 작업입니다.")
+    else:
+        by, at = row["updated_by"] or "다른 직원", (row["updated_at"] or "")[11:16]
+        res.update(ok=False, conflict=True, theirs=_sheet_row(row, False), by=by, at=at,
+                   error=f"{by}님이 {at}에 먼저 고쳤습니다.")
+
+
+@bp.route("/sheet")
+def sheet():
+    """엑셀처럼 칸을 옮겨 다니며 바로 고치고, 여러 줄을 복사·붙여넣기하는 입력 화면."""
+    db = get_db()
+    month = _month()
+    if month == "all":
+        month = _today()[:7]
+    rows = _month_rows(db, month)
+    months = [r[0] for r in db.execute(
+        "SELECT DISTINCT substr(work_date, 1, 7) FROM work_logs WHERE source_file = ? AND work_date IS NOT NULL "
+        "ORDER BY 1 DESC", (wlg.PROGRAM_SOURCE,))]
+    for m in (_today()[:7], month):
+        if m not in months:
+            months.insert(0, m)
+    fabrics = wlg.fabric_rows(db)
+    data = {
+        "rows": rows,
+        "opts": wlg.add_used_values(db, wlg.options(db)),
+        "employees": _list_people(db),
+        "clients": _list_clients(db),
+        "owner": {f["value"]: f["client_name"] or "" for f in fabrics},
+        "client_fabrics": wlg.client_fabrics(db),
+        "pending": [f["value"] for f in fabrics if f["status"]],
+        "who": _who(), "today": _today(), "month": month,
+    }
+    return render_template("work_sheet.html", data=data, month=month, months=sorted(set(months), reverse=True),
+                           who=_who())
+
+
+@bp.route("/sheet/save", methods=["POST"])
+def sheet_save():
+    """바뀐 줄만 한꺼번에 저장. 줄마다 결과(새 id·No.·오류)를 돌려준다."""
+    db = get_db()
+    payload = request.get_json(silent=True) or {}
+    month = payload.get("month") or _today()[:7]
+    try:
+        base = dt.date.fromisoformat(month + "-01")
+    except ValueError:
+        base = dt.date.today()
+    results = []
+    for item in payload.get("rows", []):
+        key, wid = item.get("key"), item.get("id")
+        raw = item.get("values") or {}
+        res = {"key": key}
+        try:
+            row = None
+            if wid:
+                row = db.execute("SELECT * FROM work_logs WHERE id = ?", (wid,)).fetchone()
+                if row is None or (item.get("updated_at") or "") != (row["updated_at"] or ""):
+                    _conflict(res, row)
+                    results.append(res)
+                    continue
+                if row["source_file"] != wlg.PROGRAM_SOURCE or wlg.in_statement(db, wid):
+                    raise ValueError("거래명세서에 들어간 작업이라 고칠 수 없습니다.")
+            v = {f: wlg.clean(raw.get(f, "")) for f in wlg.WORK_FIELDS}
+            errs = []
+            for f, label in (("work_date", "일자"), ("print_done", "인쇄 완료날짜"), ("press_done", "프레스 완료날짜")):
+                if v[f]:
+                    d = wlg.parse_date(v[f], base)
+                    if d is None:
+                        errs.append(f"{label} '{v[f]}' 을(를) 날짜로 읽지 못했습니다")
+                    v[f] = d
+                else:
+                    v[f] = None
+            try:
+                v["work_qty"] = wlg.parse_qty(v["work_qty"])
+            except ValueError:
+                errs.append(f"작업량 '{raw.get('work_qty')}' 은(는) 숫자가 아닙니다")
+            if not v["work_date"] and "work_date" not in " ".join(errs):
+                errs.append("일자가 없습니다")
+            if not v["client_name"]:
+                errs.append("업체(원청)가 없습니다")
+            if not v["job_name"]:
+                errs.append("작업명이 없습니다")
+            if errs:
+                raise ValueError(", ".join(errs))
+            v["writer"] = v["writer"] or _who()
+            if (v["work_qty"] is not None or v["print_done"] or v["equipment"]) and not v["print_writer"]:
+                v["print_writer"] = _who()
+            v["sample"] = wlg.is_sample(raw.get("sample", ""))
+            try:
+                wid = wlg.save_work(db, v, wid, who=_who(), expect=(item.get("updated_at") or "") if wid else None)
+            except wlg.Conflict:  # 확인한 뒤 저장하는 사이에 다른 사람이 저장함
+                _conflict(res, db.execute("SELECT * FROM work_logs WHERE id = ?", (wid,)).fetchone())
+                results.append(res)
+                continue
+            db.execute("UPDATE work_logs SET sheet_meta = ? WHERE id = ?", (_clean_meta(item.get("meta")), wid))
+            db.commit()
+            saved = db.execute("SELECT w.*, 0 AS locked FROM work_logs w WHERE id = ?", (wid,)).fetchone()
+            res.update(ok=True, row=_sheet_row(saved, False))
+        except ValueError as exc:
+            res.update(ok=False, error=str(exc))
+        results.append(res)
+    return jsonify(results=results, pending=[f["value"] for f in wlg.fabric_rows(db) if f["status"]],
+                   client_fabrics=wlg.client_fabrics(db))
+
+
+@bp.route("/delete-many", methods=["POST"])
+def delete_many():
+    db = get_db()
+    ids = [int(i) for i in (request.get_json(silent=True) or {}).get("ids", []) if str(i).isdigit()]
+    done, skipped = [], 0
+    for wid in ids:
+        r = db.execute("SELECT source_file FROM work_logs WHERE id = ?", (wid,)).fetchone()
+        if r is None or r["source_file"] != wlg.PROGRAM_SOURCE or wlg.in_statement(db, wid):
+            skipped += 1
+            continue
+        db.execute("DELETE FROM work_logs WHERE id = ?", (wid,))
+        done.append(wid)
+    db.commit()
+    return jsonify(deleted=done, skipped=skipped)
+
+
+@bp.route("/excel")
+def excel():
+    db = get_db()
+    month = _month()
+    if month == "all":
+        month = _today()[:7]
+    rows = db.execute(
+        "SELECT * FROM work_logs WHERE substr(work_date, 1, 7) = ? "
+        f"ORDER BY work_date, source_file != '{wlg.PROGRAM_SOURCE}', source_no", (month,)).fetchall()
+    data = wlg.export_excel(rows, f"({month[:4]}년 {int(month[5:])}월)")
+    name = f"{month[:4]}년 {int(month[5:])}월 작업일지.xlsx"
+    return Response(data, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+
+# ---------- 관리자: 기준 목록 ----------
+
+def _badge_counts(db):
+    """작업일지 설정 탭의 숫자: 확인 필요 원단, 거래처에 없는 업체 이름."""
+    return {
+        "pending_n": db.execute("SELECT COUNT(*) FROM work_options WHERE kind = 'fabric' AND status != ''").fetchone()[0],
+        "client_n": db.execute("SELECT COUNT(DISTINCT client_name) FROM work_logs "
+                               "WHERE client_id IS NULL AND client_name != ''").fetchone()[0],
+    }
+
+
+@admin.route("/", methods=["GET"])
+def lists():
+    db = get_db()
+    rows = db.execute("SELECT * FROM work_options WHERE kind != 'fabric' ORDER BY kind, parent, sort_order, id")
+    grouped = {}
+    for r in rows:
+        grouped.setdefault(r["kind"], {}).setdefault(r["parent"], []).append(r)
+    unknown_clients = db.execute(
+        """SELECT client_name, COUNT(*) AS n FROM work_logs
+           WHERE client_id IS NULL AND client_name != '' GROUP BY client_name ORDER BY n DESC""").fetchall()
+    fabrics = wlg.fabric_rows(db)
+    return render_template(
+        "wl_lists.html", grouped=grouped, kinds=wlg.KINDS, fabrics=fabrics,
+        fabric_names=[f["value"] for f in fabrics if not f["status"]],
+        unlisted=wlg.unlisted_fabrics(db), unknown_clients=unknown_clients,
+        clients=db.execute("SELECT id, name FROM clients ORDER BY name").fetchall(),
+        tab=request.args.get("tab", "fabric"), **_badge_counts(db))
+
+
+@admin.route("/option/add", methods=["POST"])
+def option_add():
+    db = get_db()
+    kind = request.form.get("kind", "")
+    parent = request.form.get("parent", "").strip()
+    values = [v for v in request.form.get("value", "").replace(",", "\n").splitlines() if v.strip()]
+    if kind == "fabric":
+        cid = request.form.get("client_id", type=int)
+        n = sum(wlg.add_option(db, kind, v, client_id=cid) for v in values)
+    else:
+        n = sum(wlg.add_option(db, kind, v, parent) for v in values)
+    db.commit()
+    flash(f"{wlg.KINDS.get(kind, kind)} {n}개를 더했습니다." if n else "이미 있는 이름이거나 빈 칸입니다.",
+          None if n else "error")
+    return redirect(url_for("wl.lists", tab="fabric" if kind == "fabric" else "machine"))
+
+
+@admin.route("/option/<int:oid>/delete", methods=["POST"])
+def option_delete(oid):
+    db = get_db()
+    r = db.execute("SELECT * FROM work_options WHERE id = ?", (oid,)).fetchone()
+    if r:
+        db.execute("DELETE FROM work_options WHERE id = ?", (oid,))
+        if r["kind"] == "equipment":  # 장비를 빼면 그 장비의 호기·원자재·프로파일도 함께 뺀다
+            db.execute("DELETE FROM work_options WHERE kind IN ('machine', 'material') AND parent = ?", (r["value"],))
+            db.execute("DELETE FROM work_options WHERE kind = 'profile' AND parent LIKE ?", (r["value"] + wlg.SEP + "%",))
+        elif r["kind"] == "machine":
+            db.execute("DELETE FROM work_options WHERE kind = 'profile' AND parent = ?",
+                       (r["parent"] + wlg.SEP + r["value"],))
+        db.commit()
+        flash(f"'{r['value']}' 을(를) 목록에서 뺐습니다. 이미 쓴 작업일지 기록은 그대로입니다.")
+    return redirect(request.referrer or url_for("wl.lists"))
+
+
+@admin.route("/option/<int:oid>/move/<direction>", methods=["POST"])
+def option_move(oid, direction):
+    db = get_db()
+    r = db.execute("SELECT * FROM work_options WHERE id = ?", (oid,)).fetchone()
+    if r:
+        sibs = [s["id"] for s in db.execute(
+            "SELECT id FROM work_options WHERE kind = ? AND parent = ? ORDER BY sort_order, id", (r["kind"], r["parent"]))]
+        i = sibs.index(oid)
+        j = i - 1 if direction == "up" else i + 1
+        if 0 <= j < len(sibs):
+            sibs[i], sibs[j] = sibs[j], sibs[i]
+            db.executemany("UPDATE work_options SET sort_order = ? WHERE id = ?", [(n, s) for n, s in enumerate(sibs, 1)])
+            db.commit()
+    return redirect(request.referrer or url_for("wl.lists"))
+
+
+@admin.route("/fabric/save", methods=["POST"])
+def fabric_save():
+    """원단 정리 한꺼번에: 이름 바꾸기·합치기, 주인 거래처, 확인 필요 → 확정, 예전 이름 연결."""
+    db = get_db()
+    f = request.form
+    merged = confirmed = 0
+    for oid in f.getlist("oid"):
+        r = db.execute("SELECT * FROM work_options WHERE id = ?", (oid,)).fetchone()
+        if r is None:
+            continue
+        cid = f.get(f"client_{oid}", type=int)
+        db.execute("UPDATE work_options SET client_id = ? WHERE id = ?", (cid, oid))
+        new = wlg.clean(f.get(f"name_{oid}", r["value"]))
+        if new and new != r["value"]:
+            wlg.merge_fabric(db, r["value"], new)
+            db.execute("UPDATE work_options SET client_id = COALESCE(client_id, ?) WHERE kind = 'fabric' AND value = ?",
+                       (cid, new))
+            merged += 1
+        elif r["status"] and f.get(f"ok_{oid}"):
+            db.execute("UPDATE work_options SET status = '' WHERE id = ?", (oid,))
+            confirmed += 1
+    for i, old in enumerate(f.getlist("old")):
+        new = wlg.clean(f.getlist("to")[i] if i < len(f.getlist("to")) else "")
+        if new:
+            merged += 1 if wlg.merge_fabric(db, old, new) else 0
+            cid = wlg.client_id_for(db, f.getlist("old_client")[i]) if i < len(f.getlist("old_client")) else None
+            if cid:
+                db.execute("UPDATE work_options SET client_id = COALESCE(client_id, ?) WHERE kind = 'fabric' "
+                           "AND value = ?", (cid, new))
+    db.commit()
+    flash(f"원단 정리를 저장했습니다. 합치기·이름 바꾸기 {merged}건, 확정 {confirmed}건.")
+    return redirect(url_for("wl.lists", tab="fabric"))
+
+
+@admin.route("/client/link", methods=["POST"])
+def client_link():
+    """거래처에 없는 업체 이름(직원이 새로 쓴 것)을 기존 거래처로 연결하거나 새 거래처로 등록."""
+    db = get_db()
+    name = request.form.get("name", "")
+    target = request.form.get("target", "")
+    if target == "__new__":
+        cid = db.execute("INSERT INTO clients (name) VALUES (?)", (name,)).lastrowid
+        new_name = name
+    else:
+        r = db.execute("SELECT id, name FROM clients WHERE id = ?", (target,)).fetchone()
+        if r is None:
+            flash("거래처를 골라 주세요.", "error")
+            return redirect(url_for("wl.lists", tab="client"))
+        cid, new_name = r["id"], r["name"]
+    n = db.execute("UPDATE work_logs SET client_id = ?, client_name = ? WHERE client_id IS NULL AND client_name = ?",
+                   (cid, new_name, name)).rowcount
+    db.commit()
+    flash(f"'{name}' 작업 {n}건을 거래처 '{new_name}' 에 연결했습니다.")
+    return redirect(url_for("wl.lists", tab="client"))
+
+
+@admin.route("/import", methods=["POST"])
+def import_options():
+    """회사 작업일지 엑셀의 기준정보(이름 정의)에서 장비·호기·프로파일·원자재를 읽어 더한다."""
+    file = request.files.get("file")
+    if not file or not file.filename.lower().endswith((".xlsx", ".xlsm")):
+        flash("작업일지 엑셀(.xlsx)을 골라 주세요.", "error")
+        return redirect(url_for("wl.lists", tab="machine"))
+    try:
+        wb = openpyxl.load_workbook(file, data_only=True)
+        opts = wlg.options_from_workbook(wb)
+    except Exception as exc:
+        flash(f"엑셀을 읽지 못했습니다: {exc}", "error")
+        return redirect(url_for("wl.lists", tab="machine"))
+    db = get_db()
+    n = wlg.save_options(db, opts)
+    flash(f"엑셀 기준정보에서 새 항목 {n}개를 더했습니다 (이미 있는 것은 그대로).")
+    return redirect(url_for("wl.lists", tab="machine"))
+
+
+# ---------- 관리자: 직원 접속 ----------
+
+def lan_ip():
+    """사내 네트워크에서 이 PC 주소 (예: 192.168.0.12). 못 찾으면 ''."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))  # 실제로 보내지는 않고 경로만 정한다
+            ip = s.getsockname()[0]
+        return "" if ip.startswith("127.") else ip
+    except OSError:
+        return ""
+
+
+def _port():
+    return request.host.rsplit(":", 1)[1] if ":" in request.host else "80"
+
+
+@admin.route("/access", methods=["GET", "POST"])
+def access():
+    db = get_db()
+    if request.method == "POST":
+        on = "1" if request.form.get("staff_access") else ""
+        save_settings(db, {"staff_access": on})
+        flash("저장했습니다. 프로그램을 껐다가 다시 켜야 적용됩니다." if on else
+              "직원 접속을 껐습니다. 프로그램을 껐다가 다시 켜면 다른 PC에서 접속할 수 없습니다.")
+        return redirect(url_for("wl.access"))
+    ip = lan_ip()
+    running_lan = current_app.config.get("LAN_HOST", False)
+    return render_template("wl_access.html", on=get_settings(db).get("staff_access") == "1", ip=ip,
+                           host=socket.gethostname(), port=_port(), running_lan=running_lan,
+                           employees=_employees(db), **_badge_counts(db))
+
+
+@admin.route("/access/launcher")
+def launcher():
+    """직원 PC 바탕화면에 둘 실행 파일: 엣지 '앱 모드'로 작업일지만 따로 창을 띄운다."""
+    ip = request.args.get("ip") or lan_ip()
+    url = f"http://{ip}:{_port()}/work/"
+    bat = "\r\n".join([
+        "@echo off",
+        "rem iClearBook worklog (staff). Opens the worklog screen of the server PC.",
+        f'set "URL={url}"',
+        # 윈도우7 직원 PC도 되게: 엣지(109까지 윈도우7 지원)나 크롬을 찾아 앱 모드로, 없으면 기본 브라우저로
+        'set "B="',
+        'for %%P in ("%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" '
+        '"%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" '
+        '"%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" '
+        '"%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" '
+        '"%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe") do if not defined B if exist %%P set "B=%%~P"',
+        'if defined B (start "" "%B%" --app=%URL% --window-size=1400,900) else (start "" "%URL%")',
+        "",
+    ])
+    return Response(bat.encode("ascii"), mimetype="application/octet-stream",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote('작업일지.bat')}"})
+
+
+# ---------- 작업일지 전용 프로그램(서버 PC): 직원·거래처 이름 ----------
+
+@admin.route("/names", methods=["GET", "POST"])
+def names():
+    """서버 PC 작업일지의 직원 이름·거래처 이름 목록 (관리자 PC의 ERP·장부와 따로 관리)."""
+    db = get_db()
+    if request.method == "POST":
+        act, kind = request.form.get("act", ""), request.form.get("kind", "")
+        name = wlg.clean(request.form.get("name", ""))
+        table = {"emp": "employees", "client": "clients"}.get(kind)
+        if table and name:
+            if act == "add":
+                if db.execute(f"SELECT 1 FROM {table} WHERE name = ?", (name,)).fetchone():
+                    if table == "employees":
+                        db.execute("UPDATE employees SET leave_date = '' WHERE name = ?", (name,))
+                    flash(f"'{name}' 은(는) 이미 있습니다.")
+                else:
+                    db.execute(f"INSERT INTO {table} (name) VALUES (?)", (name,))
+                    flash(f"'{name}' 을(를) 넣었습니다.")
+            elif act == "leave" and table == "employees":
+                db.execute("UPDATE employees SET leave_date = ? WHERE name = ?", (_today(), name))
+                flash(f"'{name}' 을(를) 목록에서 뺐습니다 (쓴 작업일지는 그대로).")
+            elif act == "delete" and table == "clients":
+                used = db.execute("SELECT COUNT(*) FROM work_logs WHERE client_name = ?", (name,)).fetchone()[0]
+                if used:
+                    flash(f"'{name}' 은(는) 작업 {used}건에 쓰여 지울 수 없습니다.", "error")
+                else:
+                    db.execute("UPDATE work_options SET client_id = NULL WHERE client_id IN "
+                               "(SELECT id FROM clients WHERE name = ?)", (name,))
+                    db.execute("DELETE FROM clients WHERE name = ?", (name,))
+                    flash(f"'{name}' 을(를) 지웠습니다.")
+            db.commit()
+        return redirect(url_for("wl.names"))
+    clients = db.execute(
+        """SELECT c.name, (SELECT COUNT(*) FROM work_logs w WHERE w.client_name = c.name) AS n
+           FROM clients c ORDER BY c.name""").fetchall()
+    return render_template("wl_names.html", employees=_employees(db), clients=clients, **_badge_counts(db))
+
+
+# ---------- 관리자 PC: 서버 폴더의 작업일지 가져오기 ----------
+
+@admin.route("/folder", methods=["GET", "POST"])
+def folder():
+    from . import wlsync
+    db = get_db()
+    if request.method == "POST":
+        path = request.form.get("folder", "").strip().strip('"')
+        save_settings(db, {"worklog_folder": path, "worklog_auto": "1" if request.form.get("auto") else "0"})
+        if path and not os.path.isdir(path):
+            flash(f"폴더를 찾을 수 없습니다: {path} (서버 PC 공유 폴더가 이 PC에서 열리는지 확인해 주세요)", "error")
+        else:
+            flash("저장했습니다.")
+        return redirect(url_for("wl.folder"))
+    st = get_settings(db)
+    path = wlsync.folder_of(db)
+    diff, error = None, ""
+    exists = bool(path) and os.path.exists(wlsync.db_path(path))
+    if exists and request.args.get("compare"):
+        try:
+            diff = wlsync.compare(db, path)
+        except Exception as exc:  # 네트워크 폴더가 잠깐 안 열리는 경우 등
+            error = f"작업일지 파일을 읽지 못했습니다: {exc}"
+    mine_n = db.execute("SELECT COUNT(*) FROM work_logs WHERE source_file = ?", (wlg.PROGRAM_SOURCE,)).fetchone()[0]
+    folder_n = 0
+    if exists:
+        try:
+            src = wlsync.open_folder_ro(path)
+            folder_n = src.execute("SELECT COUNT(*) FROM work_logs WHERE source_file = ?",
+                                   (wlg.PROGRAM_SOURCE,)).fetchone()[0]
+            src.close()
+        except Exception as exc:
+            error = error or f"작업일지 파일을 읽지 못했습니다: {exc}"
+    return render_template("wl_folder.html", path=path, exists=exists, dir_ok=bool(path) and os.path.isdir(path),
+                           diff=diff, error=error, labels=wlsync.LABELS, file_name=wlsync.DB_FILE,
+                           last=st.get("worklog_last_import", ""), mine_n=mine_n, folder_n=folder_n,
+                           auto=wlsync.auto_on(db), auto_at=st.get("worklog_auto_at", ""),
+                           auto_msg=st.get("worklog_auto_msg", ""), auto_err=st.get("worklog_auto_error", ""),
+                           auto_blocked=int(st.get("worklog_auto_blocked") or 0), **_badge_counts(db))
+
+
+@admin.route("/excel", methods=["GET", "POST"])
+def excel():
+    """서버 PC: 엑셀 작업일지(예: 이번 달 것)를 불러와 직원들이 이어서 쓰게 한다."""
+    from . import wlsync
+    from .importer import ImportError_
+    db = get_db()
+    if request.method == "POST":
+        f = request.files.get("file")
+        if not f or not f.filename:
+            flash("엑셀 파일을 골라 주세요.", "error")
+            return redirect(url_for("wl.excel"))
+        import tempfile
+        fd, tmp = tempfile.mkstemp(suffix=os.path.splitext(f.filename)[1] or ".xlsx")
+        os.close(fd)
+        try:
+            f.save(tmp)
+            added, skipped = wlsync.import_excel(db, tmp)
+            flash(f"불러왔습니다: 새 작업 {added}건" + (f", 이미 있어 건너뜀 {skipped}건" if skipped else ""))
+        except (ImportError_, ValueError, KeyError) as exc:
+            flash(f"불러오지 못했습니다: {exc}", "error")
+        finally:
+            os.remove(tmp)
+        return redirect(url_for("wl.excel"))
+    return render_template("wl_excel.html", **_badge_counts(db))
+
+
+@admin.route("/folder/import", methods=["POST"])
+def folder_import():
+    from . import wlsync
+    db = get_db()
+    path = wlsync.folder_of(db)
+    try:
+        diff = wlsync.compare(db, path)
+        n = wlsync.apply(db, diff)
+    except Exception as exc:
+        flash(f"가져오지 못했습니다: {exc}", "error")
+        return redirect(url_for("wl.folder"))
+    flash(f"가져왔습니다: 새 작업 {n['new']}건, 바뀐 작업 {n['changed']}건, 지워진 작업 {n['deleted']}건"
+          + (f" (명세서에 들어가 그대로 둔 작업 {len(diff['blocked'])}건)" if diff["blocked"] else ""))
+    return redirect(url_for("wl.folder"))
+
+
+@admin.route("/folder/seed", methods=["POST"])
+def folder_seed():
+    """처음 한 번: 이 PC의 작업일지와 직원·거래처 이름을 서버 폴더의 작업일지 파일로 옮긴다."""
+    from . import wlsync
+    db = get_db()
+    path = wlsync.folder_of(db)
+    if not path or not os.path.isdir(path):
+        flash("먼저 서버 폴더 경로를 저장해 주세요.", "error")
+        return redirect(url_for("wl.folder"))
+    try:
+        n = wlsync.seed_folder(db, path)
+    except Exception as exc:
+        flash(f"옮기지 못했습니다: {exc}", "error")
+        return redirect(url_for("wl.folder"))
+    flash(f"서버 폴더에 작업일지 파일을 준비했습니다. 직원·거래처 이름과 작업 {n}건을 옮겼습니다.")
+    return redirect(url_for("wl.folder"))

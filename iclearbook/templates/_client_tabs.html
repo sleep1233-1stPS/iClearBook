@@ -1,0 +1,86 @@
+{# client, tab 필요. 판매박사처럼 거래처 화면 위에 기본 정보·총미수금·메모를 늘 보여 준다 #}
+{% set me = side_clients | selectattr('id', 'equalto', client.id) | first %}
+<div class="client-head">
+  <div class="client-info">
+    <h1>{{ client.name }}</h1>
+    <dl>
+      {% set due = me.due if me else 0 %}
+      <dt title="+ 받을 돈(미수), − 우리가 줄 돈(지불할 것)">잔액</dt><dd class="{{ 'warn' if due > 0 else ('owe' if due < 0) }}"><b>{{ '+' if due > 0 }}{{ due | won }}</b>원</dd>
+      <dt>대표자</dt><dd>{{ client.ceo or '-' }}</dd>
+      <dt>사업자번호</dt><dd>{{ client.biz_no or '-' }}</dd>
+      <dt>전화</dt><dd>{{ client.phone or client.mobile or '-' }}</dd>
+      <dt>담당자</dt><dd>{{ client.contact or '-' }}</dd>
+      <dt>메일</dt><dd>{{ client.email or '-' }}</dd>
+      <dt>등록일</dt><dd>{{ (client.created_at or '')[:10] }}</dd>
+    </dl>
+  </div>
+  <form method="post" action="{{ url_for('main.client_memo', cid=client.id) }}" class="client-memo">
+    <textarea name="memo" rows="5" placeholder="메모 (예: 투세스넥쿠션 재단비 - 1장 600원)">{{ client.memo or '' }}</textarea>
+    <button class="btn small">메모 저장</button>
+  </form>
+</div>
+{% if client.long_overdue %}
+<form method="post" action="{{ url_for('main.client_overdue', cid=client.id) }}" class="overdue-banner">
+  <b>❗ 장기미수 관리대상</b>
+  <input name="note" value="{{ client.overdue_note or '' }}" placeholder="현재 상황 (예: 12/10 통화 — 1월 말 입금 약속)">
+  <button class="btn small">상황 저장</button>
+  <button class="btn small" name="on" value="0" onclick="return confirm('장기미수 관리대상에서 뺄까요?')">관리 해제</button>
+</form>
+{% endif %}
+<div class="client-rail">
+  <div class="rail-title">{{ client.name }}</div>
+  <a class="btn act-sale" data-popup href="{{ url_for('main.slip_new', cid=client.id, kind='판매') }}">판매 입력<small>매출</small></a>
+  <a class="btn act-buy" data-popup href="{{ url_for('main.slip_new', cid=client.id, kind='구매') }}">구매 입력<small>매입</small></a>
+  <a class="btn act-money" data-popup data-size="medium" href="{{ url_for('main.money_new', cid=client.id) }}" title="수금·지불을 한 창에서 입력">수금/지불<small>받은 돈 · 준 돈</small></a>
+  <a class="btn rail-plain" href="{{ url_for('main.client_ledger', cid=client.id) }}">원장 보기</a>
+  {% set cdocs = client_docs(client.id) | reverse | list %}
+  <div class="rail-docs">
+    <div class="rail-sub">명세서 · 계산서</div>
+    {% if cdocs %}
+    {% set back = request.full_path %}
+    <select id="rail-doc" title="보낼 명세서(달) 고르기">
+      {% for d in cdocs %}
+      {% set same = cdocs | map(attribute='date') | map('truncate', 7, True, '', 0) | select('equalto', d.date[:7]) | list %}
+      <option value="{{ loop.index0 }}"
+        data-tax-url="{{ url_for('main.tax_doc', kind=d.kind, did=d.id) }}"
+        data-tax="{{ '1' if d.tax else '0' }}"
+        data-mail="{{ url_for('main.mail_compose_pb', pid=d.id) if d.kind == 'pb' else url_for('main.mail_compose', sid=d.id) }}"
+        data-print="{{ url_for('main.pb_print', pid=d.id) if d.kind == 'pb' else url_for('main.statement_print', sid=d.id) }}"
+        data-sent="{{ '1' if d.sent_at else '0' }}" data-printed="{{ '1' if d.printed else '0' }}">
+        {{ d.date[:7] }}{% if same | length > 1 %} ({{ d.date[5:] | replace('-', '/') }}){% endif %}</option>
+      {% endfor %}
+    </select>
+    <a class="btn act-doc" id="rail-tax" data-popup href="#">계산서<small id="rail-tax-state"></small></a>
+    <a class="btn act-doc" id="rail-mail" data-popup href="#">메일<small id="rail-mail-state"></small></a>
+    <a class="btn act-doc" id="rail-print" href="#" target="_blank">인쇄<small id="rail-print-state"></small></a>
+    <script>
+    (function () {
+      const sel = document.getElementById('rail-doc'), key = 'icb-rail-doc-{{ client.id }}';
+      const saved = sessionStorage.getItem(key);
+      if (saved && [...sel.options].some(o => o.value === saved)) sel.value = saved;
+      function show() {
+        const o = sel.selectedOptions[0].dataset, tax = o.tax === '1';
+        document.getElementById('rail-tax').href = o.taxUrl;
+        document.getElementById('rail-tax').classList.toggle('on', tax);
+        document.getElementById('rail-tax-state').textContent = tax ? '발급됨 ✓' : '안 함';
+        document.getElementById('rail-mail').href = o.mail;
+        document.getElementById('rail-mail-state').textContent = o.sent === '1' ? '보냄 ✓' : '안 보냄';
+        document.getElementById('rail-print').href = o.print;
+        document.getElementById('rail-print-state').textContent = o.printed === '1' ? '출력함 ✓' : '';
+        sessionStorage.setItem(key, sel.value);
+      }
+      sel.addEventListener('change', show);
+      show();
+    })();
+    </script>
+    {% else %}<p class="muted small">판매 전표가 없습니다.</p>{% endif %}
+  </div>
+</div>
+<nav class="tabs">
+  <a href="{{ url_for('main.client_ledger', cid=client.id) }}" class="{{ 'on' if tab == 'ledger' }}">원장·수금</a>
+  <a href="{{ url_for('main.client_statements', cid=client.id) }}" class="{{ 'on' if tab == 'statements' }}">거래명세서</a>
+  <a href="{{ url_for('main.works', client=client.id) }}" class="{{ 'on' if tab == 'works' }}">작업</a>
+  <a href="{{ url_for('main.client_detail', cid=client.id) }}" class="{{ 'on' if tab == 'info' }}">정보</a>
+  <a href="{{ url_for('main.client_prices', cid=client.id) }}" class="{{ 'on' if tab == 'prices' }}">단가</a>
+  <a href="{{ url_for('main.client_totals', cid=client.id) }}" class="{{ 'on' if tab == 'totals' }}">합계</a>
+</nav>

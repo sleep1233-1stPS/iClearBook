@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}일용직 명단{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>일용직 명단</h1>
+  <div>
+    <a class="btn" href="{{ url_for('daily.index', month=month) }}">◀ {{ month[5:] | int }}월 근무표로</a>
+    <a class="btn primary" href="{{ url_for('daily.worker_form', month=month) }}" data-popup data-size="emp">일용직 추가</a>
+  </div>
+</div>
+<p class="muted">한 번 등록해 두면 <b>나옴</b>인 사람은 달마다 근무표에 자동으로 나옵니다. 더 이상 안 나오는 분은 <b>안 나옴</b>으로 바꾸면 근무가 없는 달에는 숨겨지고, 다시 나오면 <b>나옴</b>으로 돌리면 됩니다. 이름을 누르면 정보(시급·계좌 등)를 고칩니다.</p>
+<div class="head-row"><span></span>
+  <div class="bulkdel bulk-bar" data-bulkdel data-scope="#dw-table">
+    <form method="post" action="{{ url_for('daily.workers_delete') }}"><input type="hidden" name="month" value="{{ month }}"></form>
+    <button type="button" class="btn danger bd-open" tabindex="-1" title="안 나오는 분은 지우지 말고 '안 나옴'으로 바꾸는 걸 권합니다">삭제</button>
+    <span class="bd-ask" hidden><b class="warn">지울 일용직 체크: <span class="bd-count">0</span>명 · 근무 기록도 함께 지워집니다 · 마우스로 [삭제하기]</b>
+      <button type="button" class="btn danger bd-yes" tabindex="-1">삭제하기</button>
+      <button type="button" class="btn bd-no">취소</button></span>
+  </div>
+</div>
+<table class="grid" id="dw-table">
+  <tr><th class="bd-col"></th><th>상태</th><th>성명</th><th>직종</th><th>주민번호 앞자리</th><th>전화번호</th><th>시급</th><th>고용보험</th><th>입금 계좌</th><th>입사일</th><th>마지막 근무</th><th>근무한 달</th></tr>
+  {% for w in rows %}
+  <tr class="{{ 'left-emp' if not w.active }}">
+    <td class="bd-col"><input type="checkbox" class="bd-check" value="{{ w.id }}"></td>
+    <td><form method="post" action="{{ url_for('daily.worker_active', wid=w.id) }}" class="inline">
+      <input type="hidden" name="month" value="{{ month }}">
+      <button class="btn small {{ 'primary' if w.active }}" title="눌러서 바꾸기">{{ '나옴' if w.active else '안 나옴' }}</button></form></td>
+    <td><a href="{{ url_for('daily.worker_form', wid=w.id, month=month) }}" data-popup data-size="emp"><b>{{ w.name }}</b></a></td>
+    <td>{{ w.job }}</td>
+    <td>{{ w.rrn_front }}{% if w.rrn_front %}-*******{% endif %}</td>
+    <td>{{ w.phone }}</td>
+    <td>{% if w.use_min_wage %}최저시급 ({{ min_wage | won }}){% else %}{{ w.hourly_wage | won }}{% endif %}</td>
+    <td>{{ '0.9%' if w.employment_ins }}</td>
+    <td>{{ w.bank }} {{ w.account }}</td>
+    <td>{{ w.hire_date }}</td>
+    <td>{{ w.last_work or '' }}</td>
+    <td class="num">{{ w.months or '' }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="12" class="muted">등록된 일용직이 없습니다. "일용직 추가"로 등록해 주세요.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

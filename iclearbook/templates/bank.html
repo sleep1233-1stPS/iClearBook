@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}은행 입금{% endblock %}
+{% block content %}
+<h1>은행 입금</h1>
+<form method="post" enctype="multipart/form-data" class="panel bank-upload">
+  <b>거래내역 불러오기</b>
+  <input name="account" list="accounts" placeholder="계좌 이름 (예: 기업은행 세금포함)" value="{{ account }}" required>
+  <datalist id="accounts">{% for a in accounts %}<option>{{ a }}</option>{% endfor %}</datalist>
+  <input type="file" name="file" accept=".xlsx,.xls,.csv" required>
+  <button class="btn primary">불러오기</button>
+  <p class="muted">인터넷뱅킹 → 거래내역 조회 → 엑셀(또는 CSV) 저장한 파일을 고르세요. 같은 기간을 다시 불러와도 겹치는 거래는 한 번만 들어갑니다.
+    입금은 거래처 이름이나 거래처에 적어 둔 입금자명으로 자동 연결됩니다.</p>
+</form>
+
+<form class="filters" method="get">
+  <select name="account"><option value="">전체 계좌</option>{% for a in accounts %}<option {{ 'selected' if a == account }}>{{ a }}</option>{% endfor %}</select>
+  <select name="month"><option value="">전체 월</option>{% for m in months %}<option {{ 'selected' if m == month }}>{{ m }}</option>{% endfor %}</select>
+  <select name="view">{% for v in ['입금', '미연결', '전체'] %}<option {{ 'selected' if v == view }}>{{ v }}</option>{% endfor %}</select>
+  <button class="btn">보기</button>
+  {% if unmatched %}<a class="btn" href="{{ url_for('main.bank', view='미연결') }}">거래처 미연결 입금 <b>{{ unmatched }}</b>건</a>{% endif %}
+</form>
+
+<table class="grid">
+  <tr><th>날짜</th><th>계좌</th><th>내용(입금자)</th><th class="num">입금</th><th class="num">출금</th><th class="num">잔액</th><th>거래처</th></tr>
+  {% for t in rows %}
+  <tr class="{{ 'unmatched' if t.deposit and not t.match_type }}">
+    <td>{{ t.tx_date }} <span class="muted">{{ t.tx_time }}</span></td>
+    <td>{{ t.account }}</td>
+    <td>{{ t.description }}</td>
+    <td class="num">{{ t.deposit | won if t.deposit }}</td>
+    <td class="num">{{ t.withdrawal | won if t.withdrawal }}</td>
+    <td class="num">{{ t.balance | won if t.balance is not none }}</td>
+    <td>{% if t.deposit %}
+      <form method="post" action="{{ url_for('main.bank_match', tid=t.id) }}" class="match-form">
+        <select name="client" onchange="this.form.submit()">
+          <option value="">(미연결)</option>
+          <option value="ignore" {{ 'selected' if t.match_type == 'ignore' }}>매출 입금 아님</option>
+          {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == t.client_id }}>{{ c.name }}</option>{% endfor %}
+        </select>
+        {% if not t.match_type %}<label class="check small-label" title="다음부터 이 입금자명은 자동으로 이 거래처에 연결"><input type="checkbox" name="remember" value="1" checked> 기억</label>{% endif %}
+        {% if t.match_type == 'auto' %}<span class="muted">자동</span>{% endif %}
+      </form>{% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">거래내역이 없습니다.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}세금계산서 집계{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>세금계산서 집계 <span class="muted">{{ start }} ~ {{ end }}</span></h1>
+  <a class="btn" href="{{ url_for('main.tax_list') }}">← 발급 목록</a>
+</div>
+<form class="filters" method="get">
+  <input name="year" class="short" value="{{ year }}" size="5">년
+  <select name="quarter">{% for q in quarters %}<option {{ 'selected' if q == quarter }}>{{ q }}</option>{% endfor %}</select>
+  <label class="check"><input type="checkbox" name="all" value="1" {{ 'checked' if not only_issued }}> 아직 발급 안 한 확정 명세서도 포함</label>
+  <button class="btn">보기</button>
+</form>
+<p class="muted">부가세 신고 때 매출처별 세금계산서 합계표와 맞춰 보는 용도입니다. 작성일자(명세서 전표일자) 기준이며,
+  기본은 "발급 완료"로 표시한 것만 셉니다. 실제 신고 값은 홈택스의 발급 내역과 꼭 맞춰 보세요.</p>
+<div class="cards">
+  <div class="card"><span>매출처 수</span><b>{{ s.clients|length }}</b></div>
+  <div class="card"><span>매수</span><b>{{ s.count }}</b></div>
+  <div class="card"><span>공급가액</span><b>{{ s.supply | won }}</b></div>
+  <div class="card"><span>세액</span><b>{{ s.vat | won }}</b></div>
+  <div class="card"><span>합계</span><b>{{ s.total | won }}</b></div>
+</div>
+<table class="grid">
+  <tr><th>매출처</th><th>사업자번호</th><th class="num">매수</th><th>해당 월</th><th class="num">공급가액</th><th class="num">세액</th><th class="num">합계</th></tr>
+  {% for r in s.clients %}
+  <tr><td>{{ r.name }}</td><td>{% if r.biz_no %}{{ r.biz_no }}{% else %}<span class="warn">없음</span>{% endif %}</td>
+      <td class="num">{{ r.count }}</td><td>{{ r.months | unique | join(', ') }}</td>
+      <td class="num">{{ r.supply | won }}</td><td class="num">{{ r.vat | won }}</td><td class="num">{{ r.total | won }}</td></tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">이 기간에 해당하는 세금계산서가 없습니다.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}달력 {{ first.year }}-{{ first.month }}{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>{{ first.year }}년 {{ first.month }}월</h1>
+  <div>
+    <a class="btn" href="?month={{ prev_m }}">◀ 지난달</a>
+    <a class="btn" href="?">이번 달</a>
+    <a class="btn" href="?month={{ next_m }}">다음 달 ▶</a>
+    {% if feat.shared_cal %}<a class="btn primary" href="{{ url_for('gw.record_form', kind='event') }}" data-popup data-size="gw">일정 추가</a>{% endif %}
+    {% if feat.booking %}<a class="btn" href="{{ url_for('gw.record_form', kind='booking') }}" data-popup data-size="gw">예약 추가</a>{% endif %}
+  </div>
+</div>
+<p class="cal-legend muted small">
+  {% if feat.calendar %}<span class="ci bday">🎂 생일</span> <span class="ci anniv">🎉 입사기념일</span> <span class="ci leave">휴가·연차</span>{% if feat.trip %} <span class="ci trip">외근·출장</span>{% endif %}{% endif %}
+  {% if feat.shared_cal %} <span class="ci event">일정</span>{% endif %}{% if feat.booking %} <span class="ci booking">예약</span>{% endif %}
+  · 휴가는 ERP › 근태·휴가에서 적습니다. 설·추석은 해마다 달라 표시하지 않습니다.
+</p>
+<table class="cal">
+  <tr>{% for w in '일월화수목금토' %}<th class="{{ 'sun' if loop.first }}{{ 'sat' if loop.last }}">{{ w }}</th>{% endfor %}</tr>
+  {% for week in weeks %}
+  <tr>
+    {% for d in week %}
+    {% set hol = holidays.get((d.month, d.day)) %}
+    <td class="{{ 'other' if d.month != first.month }} {{ 'today' if d == today }} {{ 'sun' if d.weekday() == 6 or hol }} {{ 'sat' if d.weekday() == 5 }}">
+      <div class="cal-day">{{ d.day }}{% if hol %} <span class="small">{{ hol }}</span>{% endif %}</div>
+      {% for cls, text, link in items.get(d, []) %}
+        {% if link %}<a class="ci {{ cls }}" href="{{ link }}" {% if cls in ('event', 'booking') %}data-popup data-size="gw"{% endif %}>{{ text }}</a>
+        {% else %}<span class="ci {{ cls }}">{{ text }}</span>{% endif %}
+      {% endfor %}
+    </td>
+    {% endfor %}
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

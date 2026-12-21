@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ e.name }} 직원 카드{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>{{ e.name }} <span class="muted small">{{ e.dept }} {{ e.position }}{% if e.emp_type %} · {{ e.emp_type }}{% endif %}{% if e.leave_date %} · 퇴사 {{ e.leave_date }}{% endif %}</span>
+    {% if e.away %}<span class="tag away">{{ e.away.title }} 중 · {{ e.away.d }} ~ {{ e.away.d2 or '끝 미정' }}</span>{% endif %}</h1>
+  <div>
+    <a class="btn" href="{{ url_for('erp.employee_form', eid=e.id) }}" data-popup data-size="emp">직원 정보 고치기</a>
+    {% if feat.hr_events %}<a class="btn" href="{{ url_for('gw.record_form', kind='absence', employee=e.id) }}" data-popup data-size="gw">휴직 적기</a>{% endif %}
+    {% if feat.certs %}<a class="btn" href="{{ url_for('hr.certs', employee=e.id) }}">증명서 발급</a>{% endif %}
+  </div>
+</div>
+<div class="card-top panel">
+  <dl class="card-dl">
+    <dt>입사일</dt><dd>{{ e.hire_date or '-' }}{% if e.tenure and not e.leave_date %} ({{ e.tenure }}){% endif %}</dd>
+    <dt>생일</dt><dd>{{ e.birth_text or '-' }}{% if e.age is not none %} · 만 {{ e.age }}세{% endif %}</dd>
+    <dt>휴대폰</dt><dd>{{ e.mobile or '-' }}</dd>
+    <dt>메일</dt><dd>{{ e.email or '-' }}</dd>
+    <dt>담당 업무</dt><dd>{{ e.job or '-' }}</dd>
+    <dt>비상연락처</dt><dd>{{ e.emergency or '-' }}</dd>
+  </dl>
+  {% if att %}
+  <div class="card-att"><b>{{ year }}년 근태</b>
+    연차 {{ att['연차'] | qty }}일 · 기타 휴가 {{ att['휴가'] | qty }}일 · 지각 {{ att['지각'] }}회 · 조퇴 {{ att['조퇴'] }}회 · 결근 {{ att['결근'] | qty }}일
+    · 초과 {{ (att['연장근무'] + att['야간근무'] + att['휴일근무']) | qty }}시간
+  </div>
+  {% endif %}
+  {% if leave %}
+  <div class="card-att"><b>연차</b> {{ leave.start }} ~ {{ leave.end }} ({{ leave.basis }}) · 발생 {{ leave.granted }}일 · 사용 {{ leave.used | qty }}일 ·
+    <b>남은 연차 {{ leave.left | qty }}일</b>{% if leave.promo and feat.leave_promo %} <span class="tag warn">사용 촉진 대상 (기간 끝 D-{{ leave.days_to_end }})</span>{% endif %}</div>
+  {% endif %}
+</div>
+
+{% for s in sections %}
+<div class="head-row"><h2>{{ s.label }} <span class="muted small">{{ s.rows|length }}건</span></h2>
+  <a class="btn small" href="{{ url_for('gw.record_form', kind=s.kind, employee=e.id) }}" data-popup data-size="gw">추가</a></div>
+{% if s.rows %}
+<table class="grid card-table">
+  <tr>{% for c, label in s.cols %}<th>{{ label }}</th>{% endfor %}</tr>
+  {% for rid, vals in s.rows %}
+  <tr>{% for v in vals %}<td class="{{ 'memo-cell' if loop.last }}">{% if loop.first %}<a href="{{ url_for('gw.record_form', kind=s.kind, rid=rid) }}" data-popup data-size="gw">{{ v or '(열기)' }}</a>{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endfor %}
+
+{% if certs %}
+<h2>증명서 발급</h2>
+<table class="grid card-table">
+  <tr><th>발급일</th><th>번호</th><th>종류</th><th>용도</th><th>제출처</th><th></th></tr>
+  {% for c in certs %}<tr><td>{{ c.d }}</td><td>{{ c.no }}</td><td>{{ c.title }}</td><td>{{ c.purpose }}</td><td>{{ c.submit_to }}</td>
+    <td><a href="{{ url_for('hr.cert_print', rid=c.id) }}" target="_blank">다시 인쇄</a></td></tr>{% endfor %}
+</table>
+{% endif %}
+
+{% if assets %}
+<h2>쓰는 자산</h2>
+<table class="grid card-table">
+  <tr><th>자산번호</th><th>이름</th><th>모델</th><th>상태</th></tr>
+  {% for a in assets %}<tr><td>{{ a.code }}</td><td><a href="{{ url_for('gw.record_form', kind='asset', rid=a.id) }}" data-popup data-size="gw">{{ a.title }}</a></td><td>{{ a.model }}</td><td>{{ a.status }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>종료 · iClearBook</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+<main>
+  <h1>iClearBook 을 껐습니다</h1>
+  {% if msg %}<div class="flash {{ 'error' if error }}">{{ msg }}</div>{% endif %}
+  <p>이 브라우저 탭과 검은 실행 창을 닫으셔도 됩니다. 다시 쓰려면 run.bat 을 실행하세요.</p>
+</main>
+</body>
+</html>

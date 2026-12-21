@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}판매박사 가져오기{% endblock %}
+{% block content %}
+<h1>판매박사 자료 가져오기</h1>
+<p class="muted">판매박사 백업 파일(<code>..._SALE_ACE_DATA.FDB</code>)에서 거래처, 판매·구매 전표와 품목, 수금·지불을 가져옵니다. 잔액은 판매박사처럼 매출 - 수금 - 구매 + 지불로 계산합니다.
+  다시 가져오면 판매박사에서 온 전표만 새것으로 바뀌고 두 번 들어가지 않습니다. iClearBook 에서 만든 명세서·입금은 그대로 둡니다.
+  가져오기 전에 지금 장부를 자동으로 백업합니다.</p>
+
+{% if stats.n %}
+<section class="panel">
+  <h2>지금 들어 있는 판매박사 자료</h2>
+  <p>판매 {{ stats.sales or 0 }}건 · 수금 {{ stats.recs or 0 }}건 · 구매 {{ stats.buys or 0 }}건 · 지불 {{ stats.pays or 0 }}건 ({{ stats.a }} ~ {{ stats.b }})
+    · 파일 {{ co.get('pb_source', '') }} · 가져온 때 {{ co.get('pb_imported_at', '') }}</p>
+  <form method="post" action="{{ url_for('main.pb_cutoff') }}" class="filters">
+    <label><b>판매박사 기준일</b> <input type="date" name="cutoff" value="{{ co.get('pb_cutoff', '') }}" required></label>
+    <button class="btn">바꾸기</button>
+  </form>
+  <p class="muted">원장·미수금·집계는 기준일까지는 판매박사 전표로, 그 다음 날부터는 iClearBook 의 명세서·은행 입금·수금으로 계산합니다.
+    판매박사를 계속 쓰시는 동안에는 새 백업을 가져올 때마다 기준일이 그 백업의 마지막 전표 날짜로 맞춰집니다.
+    판매박사를 그만 쓰실 때는 마지막으로 가져온 뒤 그대로 두면 됩니다.</p>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>rawdata 폴더의 백업 파일</h2>
+  <p class="muted">위치: <span class="backup-path">{{ rawdata }}</span></p>
+  {% if files %}
+  <table class="grid">
+    <tr><th>파일</th><th>수정 시각</th><th class="num">크기</th><th></th></tr>
+    {% for f in files %}
+    <tr><td class="backup-path">{{ f.name }}</td><td>{{ f.mtime.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td class="num">{{ (f.size / 1048576) | round(1) }} MB</td>
+      <td><form method="post" class="inline" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = '가져오는 중... (1~2분)'">
+        <input type="hidden" name="name" value="{{ f.name }}">
+        <button class="btn small primary">가져오기</button></form></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">.FDB 파일이 없습니다. 판매박사 백업 파일을 위 폴더에 넣거나 아래에서 직접 고르세요.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>파일 직접 고르기</h2>
+  <form method="post" enctype="multipart/form-data" class="filters"
+        onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = '가져오는 중... (1~2분)'">
+    <input type="file" name="file" accept=".fdb,.FDB" required>
+    <button class="btn primary">가져오기</button>
+  </form>
+  <p class="muted">처음 가져올 때는 판매박사 파일을 읽는 프로그램(Firebird 2.5, 무료, 약 5MB)을 인터넷에서 한 번 내려받습니다.</p>
+</section>
+{% endblock %}

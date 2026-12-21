@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ k.label }}{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>{{ tab_label }}{% if siblings|length > 1 %} <span class="muted small">› {{ k.label }}</span>{% endif %}</h1>
+  <div>
+    <a class="btn" href="{{ url_for('gw.records_xlsx', kind=kind, **request.args) }}">엑셀</a>
+    <a class="btn primary" href="{{ url_for('gw.record_form', kind=kind, employee=request.args.get('emp') or None) }}" data-popup data-size="gw">{{ k.label }} 추가</a>
+  </div>
+</div>
+{% if siblings|length > 1 %}
+<nav class="tabs">{% for kk, lb in siblings %}<a href="{{ url_for('gw.records', kind=kk) }}" class="{{ 'on' if kk == kind }}">{{ lb }}</a>{% endfor %}</nav>
+{% endif %}
+{% if k.help %}<p class="muted gw-help">{{ k.help }}</p>{% endif %}
+
+<div class="head-row">
+<form class="filters" method="get">
+  {% if k.board %}<input type="hidden" name="view" value="{{ request.args.get('view', 'board') }}">{% endif %}
+  <input type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="찾기">
+  {% if years %}<select name="year" onchange="this.form.submit()"><option value="">모든 해</option>
+    {% for y in years %}<option {{ 'selected' if request.args.get('year') == y }}>{{ y }}</option>{% endfor %}</select>{% endif %}
+  {% if has_emp %}<select name="emp" onchange="this.form.submit()"><option value="">모든 직원</option>
+    {% for e in emps %}<option value="{{ e.id }}" {{ 'selected' if request.args.get('emp') == e.id|string }}>{{ e.name }}{{ ' (퇴사)' if e.leave_date }}</option>{% endfor %}</select>{% endif %}
+  {% for f, label, opts in filters %}
+  <select name="{{ f }}" onchange="this.form.submit()"><option value="">{{ label }}: 전체</option>
+    {% for o in opts if o %}<option {{ 'selected' if request.args.get(f) == o }}>{{ o }}</option>{% endfor %}</select>
+  {% endfor %}
+  {% if kind == 'contact' %}<label class="check"><input type="checkbox" name="clients" value="1" {{ 'checked' if request.args.get('clients') }} onchange="this.form.submit()"> 거래처 연락처도 보기</label>{% endif %}
+  <button class="btn">찾기</button>
+  {% if request.args %}<a class="btn" href="{{ url_for('gw.records', kind=kind) }}">처음으로</a>{% endif %}
+  {% if k.board %}
+    <a class="btn {{ 'primary' if board }}" href="{{ url_for('gw.records', kind=kind, view='board') }}">보드</a>
+    <a class="btn {{ 'primary' if not board }}" href="{{ url_for('gw.records', kind=kind, view='list') }}">목록</a>
+  {% endif %}
+</form>
+  <div class="bulkdel bulk-bar" data-bulkdel data-scope="#gw-table">
+    <form method="post" action="{{ url_for('gw.records_delete', kind=kind) }}"><input type="hidden" name="next" value="{{ request.full_path }}"></form>
+    <button type="button" class="btn danger bd-open" tabindex="-1">삭제</button>
+    <span class="bd-ask" hidden><b class="warn">지울 것 체크: <span class="bd-count">0</span>건 · 마우스로 [삭제하기]</b>
+      <button type="button" class="btn danger bd-yes" tabindex="-1">삭제하기</button>
+      <button type="button" class="btn bd-no">취소</button></span>
+  </div>
+</div>
+
+{% if board %}
+<div class="gw-board" id="gw-table">
+  {% for status, items in board %}
+  <div class="gw-col">
+    <h3>{{ status }} <span class="muted small">{{ items|length }}</span></h3>
+    {% for t in items %}
+    <div class="gw-card {{ 'late' if t.rec.d2 and t.rec.d2 < today and status != '완료' }}">
+      <input type="checkbox" class="bd-check bd-inline" value="{{ t.id }}">
+      <a href="{{ url_for('gw.record_form', kind=kind, rid=t.id) }}" data-popup data-size="gw"><b>{{ t.rec.title }}</b></a>
+      <div class="muted small">{% for v, ty in t.cells[1:] if v %}{{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="scroll">
+<table class="grid" id="gw-table">
+  <tr><th class="bd-col"></th>{% for c, label, t in cols %}<th class="{{ 'num' if t in ('money', 'number') }}">{{ label }}</th>{% endfor %}</tr>
+  {% for t in table %}
+  <tr class="{{ 'gw-need' if t.rec.status in ('신고 필요', '신청') }}">
+    <td class="bd-col"><input type="checkbox" class="bd-check" value="{{ t.id }}"></td>
+    {% for v, ty in t.cells %}
+    <td class="{{ 'num' if ty in ('money', 'number') }}{{ ' memo-cell' if ty == 'textarea' }}">
+      {% if loop.first %}<a href="{{ url_for('gw.record_form', kind=kind, rid=t.id) }}" data-popup data-size="gw">{{ v or '(열기)' }}</a>
+      {% elif ty == 'files' %}{% if v %}📎 {{ v }}{% endif %}
+      {% else %}{{ v }}{% endif %}
+    </td>
+    {% endfor %}
+  </tr>
+  {% else %}
+  <tr><td colspan="{{ cols|length + 1 }}" class="muted">아직 없습니다. 오른쪽 위 "{{ k.label }} 추가"로 적어 주세요.</td></tr>
+  {% endfor %}
+  {% if total is not none and table %}
+  <tr class="total"><td class="bd-col"></td>{% for c, label, t in cols %}<td class="{{ 'num' if t in ('money', 'number') }}">{% if loop.first %}합계 {{ table|length }}건{% elif c == k.sum %}{{ total | won }}{% endif %}</td>{% endfor %}</tr>
+  {% endif %}
+</table>
+</div>
+{% endif %}
+
+{% if extra %}
+<h2>거래처 연락처 <span class="muted small">{{ extra|length }}곳 · 거래처 정보에서 고칩니다</span></h2>
+<div class="scroll">
+<table class="grid">
+  <tr><th>거래처</th><th>담당자</th><th>전화</th><th>휴대폰</th><th>팩스</th><th>메일</th><th>주소</th></tr>
+  {% for c in extra %}
+  <tr><td><a href="{{ url_for('main.client_ledger', cid=c.id) }}">{{ c.name }}</a></td><td>{{ c.contact }}</td><td>{{ c.phone }}</td>
+      <td>{{ c.mobile }}</td><td>{{ c.fax }}</td><td>{{ c.email }}</td><td class="memo-cell">{{ c.address }}</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endif %}
+<script defer src="{{ url_for('static', filename='bulkdel.js') }}"></script>
+{% endblock %}

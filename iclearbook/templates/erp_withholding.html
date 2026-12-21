@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}원천징수영수증 {{ year }}{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>원천징수영수증 · {{ year }}년 귀속</h1>
+  <form class="filters" method="get"><select name="year" onchange="this.form.submit()">
+    {% for y in years %}<option {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}
+    <option value="{{ year - 1 }}">{{ year - 1 }}</option></select></form>
+</div>
+{% if not ready %}<div class="flash error">보내는 메일 주소와 비밀번호가 없습니다. <a href="{{ url_for('main.settings') }}">설정</a>에서 먼저 입력해 주세요.</div>{% endif %}
+<form method="post" action="{{ url_for('hr.wh_upload') }}" enctype="multipart/form-data" class="panel bank-upload">
+  <input type="hidden" name="year" value="{{ year }}">
+  <b>세무사에게 받은 파일 올리기</b>
+  <input type="file" name="files" multiple accept=".pdf,image/*" required>
+  <button class="btn primary">{{ year }}년 귀속으로 올리기</button>
+  <p class="muted">근로소득 원천징수영수증은 보통 3월 연말정산이 끝나면 세무사 사무실에서 PDF로 받습니다. 파일 이름에 직원 이름이 있으면 자동으로 연결됩니다 (예: <b>원천징수영수증_홍길동.pdf</b>).</p>
+</form>
+{% if missing %}<p class="muted">아직 안 올린 직원 ({{ year }}년에 다닌 사람): {% for e in missing %}{{ e.name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+
+<form method="post" action="{{ url_for('hr.wh_send') }}" id="wh-form" onsubmit="const n = this.querySelectorAll('input[name=ids]:checked').length; if (!n) { alert('체크해 주세요.'); return false; } return confirm(n + '명에게 각각 보낼까요?')">
+  <input type="hidden" name="year" value="{{ year }}">
+  <div class="head-row"><h2>확인하고 보내기 <span class="muted small">{{ rows|length }}개</span></h2>
+    <button class="btn primary">체크한 것 메일 보내기</button></div>
+  <table class="grid" id="wh-list">
+    <tr><th class="bd-col"><input type="checkbox" onclick="document.querySelectorAll('#wh-list input[name=ids]').forEach(c => c.checked = this.checked)"></th>
+      <th>파일</th><th>직원</th><th>메일</th><th>보낸 때</th></tr>
+    {% for r in rows %}
+    <tr><td class="bd-col"><input type="checkbox" name="ids" value="{{ r.id }}" class="bd-check"></td>
+      <td><a href="{{ url_for('hr.wh_file', wid=r.id) }}" target="_blank">📄 {{ r.filename }}</a></td>
+      <td>{% if r.emp_name %}{{ r.emp_name }}{% else %}
+        <select form="assign-{{ r.id }}" name="employee_id" onchange="document.getElementById('assign-{{ r.id }}').submit()"><option value="">— 직원 고르기 —</option>
+          {% for e in emps %}<option value="{{ e.id }}">{{ e.name }}</option>{% endfor %}</select>{% endif %}</td>
+      <td>{{ r.emp_email or '' }}{% if r.emp_name and not r.emp_email %}<span class="warn">메일 없음</span>{% endif %}</td>
+      <td>{% if r.sent_at %}✔ {{ r.sent_at[:16] }}{% elif r.error %}<span class="warn" title="{{ r.error }}">실패</span>{% endif %}</td></tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">올린 파일이 없습니다.</td></tr>
+    {% endfor %}
+  </table>
+</form>
+{% for r in rows if not r.emp_name %}<form method="post" action="{{ url_for('hr.wh_assign', wid=r.id) }}" id="assign-{{ r.id }}"></form>{% endfor %}
+<div class="bulkdel bulk-bar" data-bulkdel data-scope="#wh-list" data-check="input[name=ids]">
+  <form method="post" action="{{ url_for('hr.wh_delete') }}"><input type="hidden" name="year" value="{{ year }}"></form>
+  <button type="button" class="btn danger bd-open" tabindex="-1">체크한 것 지우기</button>
+  <span class="bd-ask" hidden><b class="warn"><span class="bd-count">0</span>개 · 마우스로 [삭제하기]</b>
+    <button type="button" class="btn danger bd-yes" tabindex="-1">삭제하기</button>
+    <button type="button" class="btn bd-no">취소</button></span>
+</div>
+<details class="panel"><summary>메일 양식</summary>
+  <form method="post" action="{{ url_for('hr.wh_template') }}">
+    <input type="hidden" name="year" value="{{ year }}">
+    <label>제목 <input name="wh_subject" value="{{ co.wh_subject }}" style="width:100%"></label>
+    <label>본문 <textarea name="wh_body" rows="5" style="width:100%">{{ co.wh_body }}</textarea></label>
+    <p class="muted small"><code>{회사명}</code> <code>{이름}</code> <code>{년}</code> 을 쓰면 실제 값으로 바뀝니다.</p>
+    <button class="btn">양식 저장</button>
+  </form>
+</details>
+<script defer src="{{ url_for('static', filename='bulkdel.js') }}"></script>
+{% endblock %}

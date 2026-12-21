@@ -1,0 +1,120 @@
+{% extends "work_base.html" %}
+{% block title %}표로 입력 {{ month }}{% endblock %}
+{% block body_class %} sheet-body{% endblock %}
+{% block content %}
+<div class="head-row sheet-head">
+  <h1>작업일지 · {{ month[:4] }}년 {{ month[5:] | int }}월</h1>
+  <div class="sheet-tools">
+    <form method="get" class="inline"><select name="month" onchange="this.form.submit()">
+      {% for m in months %}<option value="{{ m }}" {{ 'selected' if m == month }}>{{ m[:4] }}년 {{ m[5:] | int }}월</option>{% endfor %}
+    </select></form>
+    <select id="f-client" title="이 업체 줄만 보기"><option value="">업체: 전체</option></select>
+    <input type="search" id="f-q" placeholder="찾기 (작업명·원단 등)" size="16">
+    <span id="sheet-status" class="muted small"></span>
+    <span id="sheet-zoom" class="muted small sheet-zoom" title="표 크기: Ctrl+휠로 확대·축소, 누르거나 Ctrl+0 이면 100%">100%</span>
+    <label class="small muted" title="Enter 를 누른 뒤 옮겨 갈 칸 (엑셀 옵션과 같음)">Enter 후 <select id="enter-dir"><option value="down">아래로</option><option value="right">오른쪽으로</option></select></label>
+    <button type="button" class="btn danger" id="del-rows" tabindex="-1" title="고른 줄 지우기 (Ctrl+-). 저장 전에는 Ctrl+Z 로 되돌릴 수 있음">줄 지우기</button>
+    <a class="btn" href="{{ url_for('work.excel', month=month) }}">엑셀 내려받기</a>
+    <button type="button" class="btn help-btn" id="help-open" title="사용 설명">❗ 설명</button>
+    <button type="button" class="btn primary" id="save">저장 (Ctrl+S)</button>
+  </div>
+</div>
+<div class="sheet-confirm" id="confirm" hidden>
+  <b class="warn">목록에 없는 값 <span id="bad-n">0</span>칸</b> (주황색 칸). 오타면 고치고, 새 이름이 맞으면 그대로 저장하세요.
+  원단은 관리자 확인으로 넘어갑니다.
+  <button type="button" class="btn small primary" id="save-anyway">그대로 저장</button>
+  <button type="button" class="btn small" id="save-cancel">고칠게요</button>
+</div>
+<div class="sheet-wrap" id="sheet-wrap">
+  <table class="sheet" id="sheet"><thead></thead><tbody></tbody></table>
+</div>
+<p class="muted small sheet-hint">
+  <b>Alt+↓</b> 목록 펼치기 · <b>Ctrl+V</b> 엑셀에서 복사한 줄 붙여넣기 · <b>Ctrl+D</b> 위 칸 내려 채우기 · <b>Ctrl+S</b> 저장 · <b>Ctrl+휠</b> 표 확대·축소 · <b>오른쪽 클릭</b> 메뉴(샘플 표시·칸/줄 색·줄 넣기/지우기) · <b>=55+12</b> 수식 ·
+  <a href="#" id="help-open2">자세한 설명 보기</a></p>
+
+<dialog class="help-dlg cf-dlg" id="conflict">
+  <div class="help-head"><h2>다른 사람이 먼저 저장한 줄</h2><button type="button" class="head-x" id="conflict-close" title="닫기 (나중에 다시 물어봐요)">✕</button></div>
+  <div class="help-body">
+    <p class="muted small">같은 작업을 다른 사람이 먼저 고쳐 저장했어요. 줄마다 어떻게 할지 골라 주세요. 빨간 줄이 서로 다르게 고친 칸이에요.
+      잘 모르겠으면 <b>내 것은 아래 새 줄로 넣기</b>를 고르세요. 둘 다 남으니 나중에 하나를 지우면 돼요.</p>
+    <div id="conflict-list"></div>
+  </div>
+</dialog>
+<dialog class="help-dlg" id="help">
+  <div class="help-head"><h2>표로 입력 · 사용 설명</h2><button type="button" class="head-x" id="help-close" title="닫기">✕</button></div>
+  <div class="help-body">
+    <section><h3>칸 옮기기</h3><ul>
+      <li><b>방향키</b>: 위·아래·왼쪽·오른쪽 칸으로</li>
+      <li><b>Enter</b>: 아래 칸으로 (위쪽 "Enter 후"에서 <b>오른쪽으로</b>로 바꿀 수 있어요. PC마다 기억)</li>
+      <li><b>Tab</b>: 오른쪽 칸으로 · <b>Shift+Tab</b>: 왼쪽으로</li>
+      <li>Tab 으로 오른쪽으로 써 나가다가 <b>Enter</b> 를 치면, Tab 을 시작한 칸의 <b>다음 줄</b>로 돌아가요 (엑셀과 같음)</li>
+      <li><b>Ctrl+방향키</b>: 값이 있는 끝까지 한 번에 · <b>Home</b>: 그 줄 맨 왼쪽(일자) · <b>Ctrl+Home</b>: 맨 위 · <b>Ctrl+End</b>: 마지막으로 쓴 줄 · <b>PageUp/PageDown</b>: 한 화면씩</li>
+      <li><b>Shift</b>를 같이 누르면 범위를 넓혀요. 붙여넣기 뒤에는 붙여넣은 범위가 골라지고, 지금 칸은 범위의 왼쪽 위예요</li>
+    </ul></section>
+    <section><h3>고치기</h3><ul>
+      <li>칸으로 옮긴 뒤 바로 치면 <b>덮어쓰기</b></li>
+      <li><b>F2</b> 또는 <b>두 번 클릭</b>: 원래 글자 뒤에 이어서 고치기</li>
+      <li><b>Esc</b>: 이 칸에서 고친 것 취소 · <b>Delete</b>: 선택한 칸 비우기</li>
+    </ul></section>
+    <section><h3>목록 칸 (작성자·업체·단위·장비·호기·프로파일·원자재·원단·프레스 호기)</h3><ul>
+      <li><b>Alt+↓</b> 또는 칸 오른쪽 <b>▼</b>: 목록 펼치기</li>
+      <li>글자를 치면 맞는 것만 걸러서 보여 줘요. 초성도 돼요 (예: <b>ㄷㄹ</b> → 다라스포츠)</li>
+      <li><b>↑↓</b>로 고르고 <b>Enter</b>: 그 칸에 넣고 그대로 머묾 · <b>Tab</b>: 넣고 오른쪽 칸으로</li>
+      <li>호기는 고른 장비의 호기만, 프로파일은 고른 호기의 프로파일만, 원자재는 고른 장비의 원자재만 나와요</li>
+      <li>원단은 고른 업체가 <b>쓰던 원단이 먼저</b>(많이 쓴 순) 나와요. 새 원단을 치면 그 업체 원단으로 저장돼요</li>
+    </ul></section>
+    <section><h3>여러 칸 복사·붙여넣기</h3><ul>
+      <li><b>Shift+방향키</b> 또는 마우스로 끌어서 여러 칸 선택 → <b>Ctrl+C</b> 복사, <b>Ctrl+X</b> 잘라내기</li>
+      <li><b>Ctrl+V</b>: 고른 칸부터 붙여넣기. 엑셀에서 복사한 여러 줄·여러 칸도 그대로 들어가요</li>
+      <li>예전 작업일지 엑셀에서 <b>'일자' 칸부터</b> 복사해 일자 칸에 붙이면, 장부 복사본은 버리고 칸을 알아서 맞춰 넣어요</li>
+      <li>한 칸을 복사해서 여러 칸을 고르고 붙이면 고른 칸 전부에 들어가요</li>
+      <li><b>Ctrl+D</b>: 위 칸 내용을 내려 채우기 (여러 줄을 고르면 맨 위 줄로 채움)</li>
+      <li><b>수식</b>: <b>=55+12</b> 또는 <b>+55+12</b> 처럼 적으면 결과(67)가 들어갑니다. 작업량 칸은 55+12 만 적어도 됩니다. 수식 칸은 왼쪽 위에 초록 표시가 있고, 두 번 누르거나 F2 를 누르면 수식이 보입니다.</li>
+      <li><b>색</b>: 칸을 고르고 오른쪽 클릭 → 바탕 색·글자 색. 줄 번호를 눌러 줄 전체를 고르면 줄 전체 색이 됩니다. 저장해야 남습니다.</li>
+    </ul></section>
+    <section><h3>줄·열 통째로 (엑셀처럼)</h3><ul>
+      <li>맨 왼쪽 <b>줄 번호</b>(1, 2, 3…)를 누르면 그 줄 전체가 골라져요. 끌거나 Shift+클릭하면 여러 줄. 키보드는 <b>Shift+Space</b></li>
+      <li>맨 위 <b>열 머리</b>(A, B, C…)나 칸 이름을 누르면 그 열 전체. 키보드는 <b>Ctrl+Space</b> · 왼쪽 위 <b>모서리</b>를 누르면 전체(<b>Ctrl+A</b>)</li>
+      <li>줄을 고르고 <b>Ctrl+C</b> → 아래 빈 줄의 줄 번호(또는 일자 칸)를 고르고 <b>Ctrl+V</b>: 줄 통째로 복사</li>
+      <li><b>Ctrl++</b>: 고른 줄 위에 빈 줄 넣기 (저장하면 날짜 순서로 정리돼요)</li>
+      <li><b>Ctrl+-</b> 또는 <b>줄 지우기</b> 버튼: 고른 줄을 바로 지워요. 저장된 작업은 <b>저장(Ctrl+S)</b>할 때 완전히 지워지고, 그 전에는 <b>Ctrl+Z</b>로 되돌릴 수 있어요. 거래명세서에 들어간 줄은 지울 수 없어요</li>
+    </ul></section>
+    <section><h3>오른쪽 클릭 메뉴</h3><ul>
+      <li>칸이나 줄 번호에서 오른쪽 클릭: <b>샘플·테스트로 표시 / 샘플 표시 지우기</b>(고른 줄 전부), 복사, 잘라내기, 붙여넣기, 위 칸 내려 채우기, 내용 지우기, 줄 전체 고르기, 위에 빈 줄 넣기, 줄 지우기, 한 건씩 입력 화면에서 열기</li>
+      <li>메뉴의 붙여넣기가 막히면 키보드 Ctrl+V 를 쓰세요 (브라우저 보안 때문에 다른 PC에서는 막힐 수 있어요)</li>
+    </ul></section>
+    <section><h3>찾기·업체만 보기</h3><ul>
+      <li>위쪽 <b>업체</b> 칸에서 업체를 고르면 그 업체 줄만 보여요 (엑셀 필터처럼). 새로 쓰는 줄에는 그 업체가 자동으로 들어가요</li>
+      <li><b>찾기</b> 칸에 글자를 치면 어느 칸이든 그 글자가 들어간 줄만 보여요 (작업명·원단·발주량 등)</li>
+      <li>다른 달 작업은 위쪽 달을 바꾸거나, <b>작업 목록·진행</b> 화면의 찾기(모든 달)를 쓰세요</li>
+    </ul></section>
+    <section><h3>날짜·작업량 쓰는 법</h3><ul>
+      <li>일자: <b>261220</b>, <b>1220</b>, <b>12/20</b>, <b>20</b>(이 화면 달의 20일) 모두 돼요. 칸을 떠나면 2026-12-20 으로 바뀌어요</li>
+      <li>작업량: <b>41.6+10</b> 처럼 더하기·빼기·곱하기를 쓰면 계산해서 저장해요</li>
+    </ul></section>
+    <section><h3>샘플 칸 (맨 오른쪽)</h3><ul>
+      <li>샘플·테스트 작업이면 <b>샘플</b>(또는 1, o, 서비스)이라고 쓰거나, 줄을 고르고 오른쪽 클릭 → <b>샘플·테스트로 표시</b>. 줄이 <span class="warn">빨간 글씨</span>로 바뀌어요 (예전 엑셀에서 빨간색 칠하던 것)</li>
+      <li>샘플도 돈을 받을 때가 있어서 거래명세서에서 <b>빼지 않아요</b>. 명세서 줄에 "청구할지 확인"이라고 표시돼요</li>
+    </ul></section>
+    <section><h3>여러 사람이 같이 쓸 때</h3><ul>
+      <li>새로 쓴 줄은 저장하면 늘 <b>새 작업</b>으로 들어가요. 다른 사람 줄을 덮어쓰지 않아요</li>
+      <li>다른 사람이 저장한 새 작업·고친 내용은 <b>20초마다</b>(그리고 내가 저장할 때) 내 화면에 들어와요. 잠깐 초록색으로 표시돼요</li>
+      <li>같은 작업을 둘이 고쳤을 때: <b>서로 다른 칸</b>이면 알아서 합쳐 저장해요</li>
+      <li><b>같은 칸</b>을 다르게 고쳤으면 두 내용을 나란히 보여 주고 고르게 해요: <b>내 것은 아래 새 줄로</b> / <b>내 것으로 덮어쓰기</b> / <b>다른 사람 것 그대로</b></li>
+      <li>내가 고치는 중인 줄을 다른 사람이 지웠으면 <b>새 작업으로 다시 넣기</b> / <b>지운 대로 두기</b> 중에 골라요</li>
+    </ul></section>
+    <section><h3>저장·지우기</h3><ul>
+      <li>고친 줄은 노란색. <b>저장(Ctrl+S)</b>을 눌러야 서버 PC에 저장돼요. 저장 안 하고 창을 닫으려 하면 물어봐요</li>
+      <li>일자·업체·작업명은 꼭 넣어야 해요 (빈칸이면 빨간 칸)</li>
+      <li>장비·호기 등에 목록에 없는 값이 들어가면 <b>주황색</b>. 저장할 때 "그대로 저장할지" 한 번 물어봐요</li>
+      <li>다른 직원이 같은 줄을 먼저 고쳤으면 저장하지 않고 알려 줘요 → 새로고침 후 다시</li>
+      <li>회색 줄은 거래명세서에 들어가서 고칠 수 없는 줄이에요. 고칠 게 있으면 관리자에게 알려 주세요</li>
+    </ul></section>
+    <section><h3>색깔 뜻</h3><ul>
+      <li><span class="hl hl-dirty">노랑</span> 저장 안 된 줄 · <span class="hl hl-bad">주황</span> 목록에 없는 값 · <span class="hl hl-pend">연노랑</span> 새 원단 · <span class="hl hl-err">빨강 칸</span> 꼭 고쳐야 할 칸 · <span class="hl hl-lock">회색</span> 잠긴 줄</li>
+    </ul></section>
+  </div>
+</dialog>
+<script id="sheet-data" type="application/json">{{ data | tojson }}</script>
+<script src="{{ url_for('static', filename='sheet.js') }}"></script>
+{% endblock %}

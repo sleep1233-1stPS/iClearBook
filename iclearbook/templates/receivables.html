@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}미수금{% endblock %}
+{% block content %}
+<h1>거래처별 미수금</h1>
+<p class="muted">청구 = 기초 미수금 + 확정된 거래명세서 합계(부가세 포함), 입금 = 연결된 은행 입금 + 직접 입력한 현금·어음 수금. 거래처를 누르면 원장이 열립니다. ❗ 장기미수(관리대상) 거래처가 맨 위, 그다음 미수가 큰 순서입니다.</p>
+<div class="head-row">
+  <p class="summary">전체 미수 {{ total | won }}원 · {{ rows|length }}곳</p>
+  {% if hide_zero %}
+  <a class="btn" href="{{ url_for('main.receivables', hide_zero=0) }}">0원 거래처도 보기 ({{ hidden }}곳 숨김)</a>
+  {% else %}
+  <a class="btn" href="{{ url_for('main.receivables') }}">0원 거래처 숨기기</a>
+  {% endif %}
+</div>
+<table class="grid">
+  <tr><th>거래처</th><th class="num">청구</th><th class="num">입금</th><th class="num" title="판매박사의 구매(매입)·지불을 잔액에 반영한 금액 (지불 - 구매)">구매·지불</th><th class="num">미수</th><th>마지막 수금</th><th>장기미수 현재 상황</th></tr>
+  {% for r in rows %}
+  <tr class="{{ 'overdue' if r.overdue }}">
+    <td>{% if r.overdue %}<b title="장기미수(관리대상)">❗</b> {% endif %}<a href="{{ url_for('main.client_ledger', cid=r.id) }}">{{ r.name }}</a></td>
+    <td class="num">{{ r.billed | won }}</td><td class="num">{{ r.paid | won }}</td><td class="num">{{ r.other | won if r.other }}</td>
+    <td class="num {{ 'warn' if r.due > 0 }}"><b>{{ r.due | won }}</b></td>
+    <td>{{ r.last_paid or '' }}</td>
+    <td class="small">{{ r.note if r.overdue }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">확정된 명세서나 연결된 입금이 아직 없습니다.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

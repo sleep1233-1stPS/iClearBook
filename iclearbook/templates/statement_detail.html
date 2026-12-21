@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}{{ st.client_name }} 명세서{% endblock %}
+{% block content %}
+{% set locked = st.status != '대기' %}
+<div class="head-row">
+  <h1>{{ st.client_name }} <span class="muted">{{ st.period_start }} ~ {{ st.period_end }}</span>
+    <span class="badge {{ 'ok-badge' if locked else 'warn-badge' }}">{{ st.status }}</span></h1>
+  <div>
+    <a class="btn" href="{{ url_for('main.statements', month=st.period_start[:7]) }}">← 목록</a>
+    <a class="btn" href="{{ url_for('main.statement_print', sid=st.id) }}" target="_blank">미리보기·인쇄</a>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('main.statement_save', sid=st.id) }}" id="save"></form>
+<div class="panel inline-fields">
+  <label>전표일자 <input type="date" form="save" name="issue_date" value="{{ st.issue_date }}" {{ 'disabled' if locked }}></label>
+  <label>부가세 <select form="save" name="vat_mode" {{ 'disabled' if locked }}>
+    {% for v, label in [('', '별도 (10% 더함)'), ('없음', '없음'), ('포함', '단가에 포함')] %}
+    <option value="{{ v }}" {{ 'selected' if (st.vat_mode or '') == v }}>{{ label }}</option>{% endfor %}
+  </select></label>
+  <label class="grow">메모 <input form="save" name="memo" value="{{ st.memo or '' }}" {{ 'disabled' if locked }}></label>
+</div>
+
+<table class="grid lines" id="lines">
+  <tr><th>품명</th><th>규격</th><th>단위</th><th class="num">수량</th><th class="num">단가</th><th class="num">금액</th><th></th></tr>
+  {% for l in lines %}
+  <tr class="{{ 'flagged' if l.flag }}">
+    <td><input type="hidden" form="save" name="line_id" value="{{ l.id }}">
+        <input form="save" name="item_name" value="{{ l.item_name }}" {{ 'disabled' if locked }}></td>
+    <td><input form="save" name="spec" value="{{ l.spec }}" {{ 'disabled' if locked }}></td>
+    <td><input form="save" name="unit" value="{{ l.unit }}" class="short" list="units" {{ 'disabled' if locked }}></td>
+    <td><input form="save" name="qty" value="{{ l.qty | qty }}" class="num short" {{ 'disabled' if locked }}></td>
+    <td><input form="save" name="unit_price" value="{{ l.unit_price | won }}" class="num mid" {{ 'disabled' if locked }}></td>
+    <td class="num">{{ amount(l.qty, l.unit_price) | won }}</td>
+    <td class="actions">{% if not locked %}
+      <button form="save" name="op" value="up:{{ l.id }}" class="btn small" title="위로" {{ 'disabled' if loop.first }}>↑</button>
+      <button form="save" name="op" value="down:{{ l.id }}" class="btn small" title="아래로" {{ 'disabled' if loop.last }}>↓</button>
+      <button form="save" name="op" value="insert:{{ l.id }}" class="btn small" title="이 줄 아래에 빈 줄 끼워 넣기">+</button>
+      <button form="save" name="op" value="delete:{{ l.id }}" class="btn small danger" title="이 줄 삭제"
+              onclick="return confirm('이 줄을 지울까요?')">×</button>{% endif %}</td>
+  </tr>
+  {% if l.flag %}<tr class="flag-note"><td colspan="7">⚠ {{ l.flag }}</td></tr>{% endif %}
+  {% endfor %}
+  <tr class="total"><td colspan="3">합계 (수량 {{ t.qty_sum | qty }})</td><td></td><td class="num">공급가</td><td class="num">{{ t.supply | won }}</td><td></td></tr>
+  <tr class="total"><td colspan="4"></td><td class="num">부가세</td><td class="num">{{ t.vat | won }}</td><td></td></tr>
+  <tr class="total"><td colspan="4"></td><td class="num"><b>합계</b></td><td class="num"><b>{{ t.total | won }}</b></td><td></td></tr>
+</table>
+<datalist id="units">{% for u in UNITS %}<option>{{ u }}</option>{% endfor %}</datalist>
+
+{% if not locked %}
+<div class="save-bar">
+  <button form="save" class="btn primary">저장</button>
+  <span class="muted">모든 칸은 직접 고칠 수 있습니다. ↑↓ 이동, + 아래에 줄 끼워 넣기, × 삭제를 눌러도 입력 중인 수정은 함께 저장됩니다.</span>
+</div>
+
+<h2 id="calc">재단 계산기</h2>
+{% set bases = presets['유니폼'] + presets['재단'] %}
+{% if bases %}
+<form method="post" action="{{ url_for('main.statement_line_calc', sid=st.id) }}" class="panel calc">
+  <div class="calc-row">
+    <label>어느 작업 밑에
+      <select name="item_name">{% for i in items %}<option>{{ i }}</option>{% endfor %}<option value="">(새 품명)</option></select></label>
+    <label>세트 / 부위
+      <select name="base_id" id="calc-base">
+        {% for p in bases %}<option value="{{ p.id }}" data-price="{{ p.unit_price }}" data-unit="{{ p.unit }}">{{ p.name }} ({{ p.unit }} {{ p.unit_price | won }})</option>{% endfor %}
+      </select></label>
+    <label>수량 <input name="qty" class="num short" value="1" id="calc-qty"></label>
+  </div>
+  {% if presets['부속'] %}
+  <div class="calc-row extras"><span class="muted">부속 추가:</span>
+    {% for e in presets['부속'] %}
+    <label class="check"><input type="checkbox" name="extra_id" value="{{ e.id }}" data-price="{{ e.unit_price }}"> {{ e.name }} +{{ e.unit_price | won }}</label>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="calc-row"><b>1{{ '' }}<span id="calc-unit"></span> 단가 <span id="calc-price">0</span>원 · 금액 <span id="calc-amount">0</span>원</b>
+    <button class="btn primary">명세서에 넣기</button></div>
+</form>
+<script>
+(function () {
+  const f = document.querySelector('form.calc'); if (!f) return;
+  const fmt = n => Math.round(n).toLocaleString('ko-KR');
+  function update() {
+    const base = f.querySelector('#calc-base').selectedOptions[0];
+    let price = Number(base.dataset.price);
+    f.querySelectorAll('input[name=extra_id]:checked').forEach(e => price += Number(e.dataset.price));
+    const qty = Number((f.querySelector('#calc-qty').value || '0').replace(/,/g, '')) || 0;
+    f.querySelector('#calc-unit').textContent = base.dataset.unit;
+    f.querySelector('#calc-price').textContent = fmt(price);
+    f.querySelector('#calc-amount').textContent = fmt(price * qty);
+  }
+  f.addEventListener('input', update); f.addEventListener('change', update); update();
+})();
+</script>
+{% else %}
+<p class="muted">이 업체에 재단·유니폼 프리셋이 없습니다. <a href="{{ url_for('main.client_prices', cid=st.client_id) }}">거래처 단가 탭</a>에서 추가하세요.</p>
+{% endif %}
+
+<h2>줄 추가 (프리셋)</h2>
+<form method="post" action="{{ url_for('main.statement_line_add', sid=st.id) }}" class="panel add-line">
+  <label>어느 작업 밑에
+    <select name="item_name">{% for i in items %}<option>{{ i }}</option>{% endfor %}<option value="">(새 품명)</option></select>
+  </label>
+  <div class="preset-buttons">
+    {% for cat in CATEGORIES %}{% for p in presets[cat] %}
+      <button class="btn small" name="preset_id" value="{{ p.id }}">{{ cat }} · {{ p.name }} ({{ p.unit }} {{ p.unit_price | won }})</button>
+    {% endfor %}{% endfor %}
+    <button class="btn small" name="preset_id" value="">빈 줄</button>
+  </div>
+  {% if not presets.values() | select | list %}<p class="muted">이 업체 프리셋이 없습니다. <a href="{{ url_for('main.client_prices', cid=st.client_id) }}">거래처 단가 탭</a>에서 추가하세요.</p>{% endif %}
+</form>
+
+<div class="bottom-actions">
+  <form method="post" action="{{ url_for('main.statement_status', sid=st.id) }}" class="inline">
+    <input type="hidden" name="action" value="confirm">
+    <button class="btn primary">확정하기</button></form>
+  <form method="post" action="{{ url_for('main.statement_status', sid=st.id) }}" class="inline"
+        onsubmit="return confirm('이 명세서를 지울까요? 들어 있던 작업은 다시 명세서 만들기에 쓸 수 있습니다.')">
+    <input type="hidden" name="action" value="delete"><button class="btn danger">명세서 삭제</button></form>
+  <span class="muted">저장하지 않은 수정은 확정 전에 저장하세요.</span>
+</div>
+{% else %}
+<div class="bottom-actions">
+  <form method="post" action="{{ url_for('main.statement_status', sid=st.id) }}" class="inline">
+    <input type="hidden" name="action" value="unconfirm"><button class="btn">확정 취소 (다시 고치기)</button></form>
+</div>
+{% endif %}
+{% endblock %}

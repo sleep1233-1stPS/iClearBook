@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}작업일지{% endblock %} · iClearBook 작업일지</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="work-app{% block body_class %}{% endblock %}">
+<header class="top">
+  <a class="brand" href="{{ url_for('work.sheet') }}">iClearBook 작업일지</a>
+  <nav>
+    <a href="{{ url_for('work.sheet') }}" class="{{ 'on' if request.endpoint == 'work.sheet' }}">표로 입력</a>
+    <a href="{{ url_for('work.index') }}" class="{{ 'on' if request.endpoint == 'work.index' }}">작업 목록·진행</a>
+    <a href="{{ url_for('work.form') }}" class="{{ 'on' if request.endpoint == 'work.form' and not wid }}">한 건씩 입력</a>
+    {% if wl_only and request.remote_addr in ('127.0.0.1', '::1') %}<a href="{{ url_for('wl.lists') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('wl.') }}" title="이 서버 PC에서만 보임">작업일지 설정</a>{% endif %}
+  </nav>
+
+</header>
+<main class="work-main{% block main_class %}{% endblock %}">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

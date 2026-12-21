@@ -1,0 +1,182 @@
+import datetime as dt
+import io
+
+from iclearbook import statements as stm
+from iclearbook.db import get_db
+from tests.conftest import make_worklog, row
+
+
+def test_amounts_match_paper_statement():
+    # 올려주신 11월 명세서 예: 5.2야드 x 4,000 = 20,800 / 15.3 x 3,700 = 56,610 / 0.3 x 3,700 = 1,110
+    assert stm.line_amount(5.2, 4000) == 20800
+    assert stm.line_amount(15.3, 3700) == 56610
+    assert stm.line_amount(0.3, 3700) == 1110
+    t = stm.totals([{"qty": 5.2, "unit_price": 4000}, {"qty": 8, "unit_price": 1800}])
+    assert t == {"supply": 35200, "vat": 3520, "total": 38720, "qty_sum": 13.2}
+
+
+def test_vat_truncates_won():
+    assert stm.totals([{"qty": 1, "unit_price": 1005}])["vat"] == 100
+
+
+def test_month_range_and_issue_date():
+    assert stm.month_range("2026-02") == ("2026-02-01", "2026-02-28")
+    assert stm.default_issue_date("2026-11-30", today=dt.date(2026, 12, 18)) == "2026-11-30"
+    assert stm.default_issue_date("2026-11-30", today=dt.date(2026, 11, 27)) == "2026-11-27"
+
+
+P = lambda i, cat, name, unit, price: {"id": i, "category": cat, "name": name, "unit": unit, "unit_price": price}  # noqa: E731
+
+
+def test_guess_print_line_and_uniform_from_order_qty():
+    presets = [P(1, "인쇄", "인쇄", "야드", 3700), P(2, "유니폼", "반팔세트", "벌", 1800), P(3, "재단", "재단", "장", 200)]
+    work = {"ledger_name": "11/10-MCP", "work_qty": 15.3, "unit": "야드", "order_qty": "반팔세트 8벌"}
+    lines = stm.guess_lines(work, presets)
+    assert [(l["spec"], l["qty"], l["unit_price"]) for l in lines] == [("인쇄", 15.3, 3700), ("반팔세트 8벌", 8, 1800)]
+    assert lines[0]["flag"] == "" and lines[1]["flag"].startswith("수량 추정")
+
+
+def test_guess_without_preset_is_flagged():
+    lines = stm.guess_lines({"ledger_name": "x", "work_qty": 2, "unit": "미터", "order_qty": ""}, [P(1, "인쇄", "인쇄", "야드", 3700)])
+    assert lines[0]["unit_price"] == 0 and lines[0]["flag"].startswith("단가 없음")
+
+
+def _setup(client, tmp_path):
+    f = make_worklog(tmp_path / "w.xlsx", [
+        row(1, (2026, 11, 9), "다라스포츠", "바람막이", 5.2),
+        row(2, (2026, 11, 10), "다라스포츠", "MCP", 15.3),
+        row(3, (2026, 11, 12), "가나상사", "에코백", 10),
+        row(4, (2026, 11, 13), "가나상사", "샘플", 1, status="서비스"),
+        row(5, (2026, 12, 1), "가나상사", "12월건", 3),
+    ])
+    with open(f, "rb") as fh:
+        client.post("/works/import", data={"file": (io.BytesIO(fh.read()), "w.xlsx")}, content_type="multipart/form-data")
+    # 다라스포츠 = id 1
+    client.post("/presets/add", data={"client_id": "1", "category": "인쇄", "name": "인쇄", "unit": "야드", "unit_price": "3700"})
+    client.post("/presets/add", data={"client_id": "1", "category": "유니폼", "name": "반팔세트", "unit": "벌", "unit_price": "1800"})
+
+
+def test_generate_month_skips_service_and_other_months(client, app, tmp_path):
+    _setup(client, tmp_path)
+    res = client.post("/statements/generate", data={"month": "2026-11"}, follow_redirects=True)
+    text = res.get_data(as_text=True)
+    assert "작업 3건" in text and "새 명세서 2장" in text
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM statements").fetchone()[0] == 2
+        names = [r[0] for r in db.execute("SELECT item_name FROM statement_lines ORDER BY id")]
+    assert "11/13-샘플" not in names and "12/1-12월건" not in names
+    # 다시 만들어도 중복되지 않는다
+    res = client.post("/statements/generate", data={"month": "2026-11"}, follow_redirects=True)
+    assert "새로 넣을 작업이 없습니다" in res.get_data(as_text=True)
+    # 서비스 포함하면 그 1건만 기존 대기 명세서에 추가
+    client.post("/statements/generate", data={"month": "2026-11", "include_service": "1"})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM statements").fetchone()[0] == 2
+        assert get_db().execute("SELECT COUNT(*) FROM statement_lines").fetchone()[0] == 4
+
+
+def test_edit_add_confirm_lock_print(client, app, tmp_path):
+    _setup(client, tmp_path)
+    client.post("/statements/generate", data={"month": "2026-11"})
+    page = client.get("/statements?month=2026-11").get_data(as_text=True)
+    assert "다라스포츠" in page and "가나상사" in page
+    # 다라스포츠 명세서(id 1): 인쇄 2줄, 단가 3,700
+    detail = client.get("/statements/1").get_data(as_text=True)
+    assert "11/10-MCP" in detail and "19,240" in detail  # 5.2*3700
+    # 프리셋으로 반팔세트 줄 추가 후 수량 입력
+    client.post("/statements/1/lines/add", data={"item_name": "11/10-MCP", "preset_id": "2"})
+    with app.app_context():
+        lines = get_db().execute("SELECT * FROM statement_lines WHERE statement_id = 1 ORDER BY sort_order").fetchall()
+    assert [l["item_name"] for l in lines] == ["11/9-바람막이", "11/10-MCP", "11/10-MCP"]
+    form = {"issue_date": "2026-11-27", "memo": "",
+            "line_id": [str(l["id"]) for l in lines], "item_name": [l["item_name"] for l in lines],
+            "spec": ["인쇄(언더지)", "인쇄", "반팔세트 8벌"], "unit": ["야드", "야드", "벌"],
+            "qty": ["5.2", "15.3", "8"], "unit_price": ["4,000", "3,700", "1,800"]}
+    client.post("/statements/1/save", data=form)
+    detail = client.get("/statements/1").get_data(as_text=True)
+    assert "91,810" in detail  # 20,800 + 56,610 + 14,400
+    client.post("/statements/1/status", data={"action": "confirm"})
+    # 확정 후 수정 불가
+    res = client.post("/statements/1/save", data={**form, "qty": ["1", "1", "1"]}, follow_redirects=True)
+    assert "확정 취소" in res.get_data(as_text=True)
+    printed = client.get("/statements/1/print").get_data(as_text=True)
+    assert "거 래 명 세 서" in printed and "26-11-27" in printed and "100,991" in printed  # 91,810 + 9,181
+    # 확정 취소 후 삭제하면 작업이 다시 풀린다
+    client.post("/statements/1/status", data={"action": "unconfirm"})
+    client.post("/statements/1/status", data={"action": "delete"})
+    res = client.post("/statements/generate", data={"month": "2026-11"}, follow_redirects=True)
+    assert "작업 2건" in res.get_data(as_text=True)
+
+
+def test_print_paginates_long_statement(client, app, tmp_path):
+    rows = [row(i, (2026, 11, 1 + i % 28), "가나상사", f"작업{i}", 1) for i in range(1, 36)]
+    f = make_worklog(tmp_path / "w.xlsx", rows)
+    with open(f, "rb") as fh:
+        client.post("/works/import", data={"file": (io.BytesIO(fh.read()), "w.xlsx")}, content_type="multipart/form-data")
+    client.post("/statements/generate", data={"month": "2026-11"})
+    printed = client.get("/statements/1/print").get_data(as_text=True)
+    assert "Page: 1/2" in printed and "Page: 2/2" in printed
+
+
+def test_garment_only_rows_become_lines():
+    presets = [P(1, "인쇄", "인쇄", "야드", 3700), P(4, "유니폼", "반팔상의", "장", 1300)]
+    lines = stm.guess_lines({"ledger_name": "11/19-길주fc", "work_qty": None, "unit": "야드", "order_qty": "반팔상의 2장"}, presets)
+    assert [(l["spec"], l["unit"], l["qty"], l["unit_price"]) for l in lines] == [("반팔상의 2장", "장", 2, 1300)]
+    lines = stm.guess_lines({"ledger_name": "x", "work_qty": None, "unit": "야드", "order_qty": "긴바지 11장,부족분(삼각)"}, presets)
+    assert [(l["spec"], l["qty"], l["unit_price"]) for l in lines] == [("긴바지 11장", 11, 0)]
+    assert "단가 없음" in lines[0]["flag"]
+    # 작업량이 있는 일반 주문 수량('200개')은 줄로 만들지 않는다
+    lines = stm.guess_lines({"ledger_name": "x", "work_qty": 5, "unit": "야드", "order_qty": "200개"}, presets)
+    assert len(lines) == 1
+
+
+def test_move_insert_delete_keep_unsaved_edits(client, app, tmp_path):
+    _setup(client, tmp_path)
+    client.post("/statements/generate", data={"month": "2026-11"})
+
+    def lines():
+        with app.app_context():
+            return get_db().execute("SELECT * FROM statement_lines WHERE statement_id = 1 ORDER BY sort_order, id").fetchall()
+
+    def form(ls, op, **override):
+        f = {"issue_date": "2026-11-30", "memo": "", "op": op,
+             "line_id": [str(l["id"]) for l in ls], "item_name": [l["item_name"] for l in ls],
+             "spec": [l["spec"] for l in ls], "unit": [l["unit"] for l in ls],
+             "qty": [f"{l['qty']:g}" for l in ls], "unit_price": [str(l["unit_price"]) for l in ls]}
+        f.update(override)
+        return f
+
+    ls = lines()
+    a, b = ls[0]["id"], ls[1]["id"]
+    # 사용자가 첫 줄 규격을 고친 상태에서 아래로 이동 -> 수정도 저장되고 순서도 바뀜
+    client.post("/statements/1/save", data=form(ls, f"down:{a}", spec=["긴바지 3장 오비1장", ls[1]["spec"]],
+                                                 unit=["장", ls[1]["unit"]], qty=["3", "15.3"], unit_price=["1200", "3700"]))
+    ls = lines()
+    assert [l["id"] for l in ls] == [b, a]
+    assert ls[1]["spec"] == "긴바지 3장 오비1장" and ls[1]["unit"] == "장" and ls[1]["unit_price"] == 1200
+    client.post("/statements/1/save", data=form(ls, f"insert:{b}"))
+    ls = lines()
+    assert ls[0]["id"] == b and ls[1]["item_name"] == "" and ls[2]["id"] == a
+    client.post("/statements/1/save", data=form(ls, f"up:{a}"))
+    assert [l["id"] for l in lines()][:2] == [b, a]
+    ls = lines()
+    client.post("/statements/1/save", data=form(ls, f"delete:{ls[2]['id']}"))
+    assert [l["id"] for l in lines()] == [b, a]
+
+
+def test_move_keeps_flags_but_save_clears(client, app, tmp_path):
+    _setup(client, tmp_path)
+    client.post("/statements/generate", data={"month": "2026-11"})
+    client.post("/statements/2/lines/add", data={"item_name": "", "preset_id": ""})
+    with app.app_context():
+        ls = get_db().execute("SELECT * FROM statement_lines WHERE statement_id = 2 ORDER BY sort_order").fetchall()
+    assert any(l["flag"] for l in ls)  # 가나상사: 프리셋 없음 -> 단가 없음 표시
+    base = {"issue_date": "2026-11-30", "line_id": [str(l["id"]) for l in ls], "item_name": [l["item_name"] for l in ls],
+            "spec": [l["spec"] for l in ls], "unit": [l["unit"] for l in ls], "qty": ["1"] * len(ls), "unit_price": ["0"] * len(ls)}
+    client.post("/statements/2/save", data={**base, "op": f"down:{ls[0]['id']}"})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM statement_lines WHERE statement_id = 2 AND flag != ''").fetchone()[0] >= 1
+    client.post("/statements/2/save", data=base)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM statement_lines WHERE statement_id = 2 AND flag != ''").fetchone()[0] == 0

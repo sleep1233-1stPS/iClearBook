@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}거래처 추가{% endblock %}
+{% block content %}
+<h1>거래처 추가</h1>
+<form method="post" class="panel">
+  {% include "_client_fields.html" %}
+  <button class="btn primary">저장</button>
+  <a class="btn" href="{{ url_for('main.clients') }}">취소</a>
+</form>
+{% endblock %}

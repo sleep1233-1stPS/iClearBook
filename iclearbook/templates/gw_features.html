@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}기능 켜기/끄기{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="head-row"><h1>기능 켜기/끄기</h1></div>
+<p class="muted">필요한 기능만 켜 두면 위 메뉴(ERP·그룹웨어)에 그 화면만 나옵니다. 꺼도 적어 둔 기록은 지워지지 않고, 다시 켜면 그대로 보입니다.</p>
+<form method="post" class="feat-form">
+  {% for group, items in groups %}
+  <section class="panel">
+    <h2>{{ group }}</h2>
+    {% for key, label, desc, default in items %}
+    <label class="feat-row">
+      <input type="checkbox" name="{{ key }}" value="1" {{ 'checked' if feat[key] }}>
+      <b>{{ label }}</b>
+      {% if desc %}<span class="muted small">{{ desc }}</span>{% endif %}
+      {% if not default %}<span class="tag">처음엔 꺼 둠</span>{% endif %}
+    </label>
+    {% endfor %}
+  </section>
+  {% endfor %}
+  <p class="slip-actions"><button class="btn primary">저장</button></p>
+</form>
+<p class="muted small">사내 메신저·사내 메일과 모바일 앱은 따로 만들지 않았습니다. 이 프로그램은 관리자 PC에서만 쓰고, 직원은 작업일지만 쓰기 때문입니다. 전자서명·전자계약도 제외했습니다.</p>
+{% endblock %}

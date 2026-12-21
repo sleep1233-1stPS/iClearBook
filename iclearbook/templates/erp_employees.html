@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}직원{% endblock %}
+{% block side %}{% include "_erp_side.html" %}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>직원</h1>
+  <a class="btn primary" href="{{ url_for('erp.employee_form') }}" data-popup data-size="emp">직원 추가</a>
+</div>
+
+<div class="erp-birthdays">
+  <div class="panel">
+    <h2>🎂 다가오는 생일 <span class="muted small">한 달 안</span></h2>
+    {% for e in upcoming %}
+    <div class="bday {{ 'today' if e.days_left == 0 else ('soon' if e.days_left <= 7) }}">
+      <b>{{ e.next_birthday | md_wd }}</b>
+      <span>{{ e.name }}{% if e.position %} {{ e.position }}{% endif %}</span>
+      <span class="muted small">{{ e.birth_text }}{% if e.age is not none %} · {{ e.age + 1 if e.days_left > 0 else e.age }}세 생일{% endif %}</span>
+      <span class="d">{{ '오늘!' if e.days_left == 0 else 'D-' ~ e.days_left }}</span>
+    </div>
+    {% else %}
+    <p class="muted">한 달 안에 생일인 직원이 없습니다.</p>
+    {% endfor %}
+  </div>
+  <div class="panel">
+    <h2>{{ today.month }}월 생일 <span class="muted small">{{ month_rows|length }}명</span></h2>
+    {% for e in month_rows %}
+    <div class="bday"><b>{{ e.next_birthday | md_wd }}</b> <span>{{ e.name }}</span>
+      {% if e.lunar %}<span class="muted small">{{ e.birth_text }}</span>{% endif %}</div>
+    {% else %}
+    <p class="muted">이번 달(남은 날) 생일인 직원이 없습니다.</p>
+    {% endfor %}
+  </div>
+</div>
+{% if not lunar_ok %}<p class="flash error">음력 생일을 양력으로 바꾸는 부품이 아직 설치되지 않았습니다. 프로그램을 끄고 run.bat 을 다시 실행해 주세요.</p>{% endif %}
+
+<div class="head-row">
+<form class="filters" method="get">
+  {% for k, label in [('active', '재직'), ('left', '퇴사'), ('all', '전체')] %}
+  <a class="btn {{ 'primary' if show == k }}" href="{{ url_for('erp.employees', show=k) }}">{{ label }}
+    {% if k != 'all' %}<span class="small">{{ counts[k] }}</span>{% endif %}</a>
+  {% endfor %}
+</form>
+  <div class="bulkdel bulk-bar" data-bulkdel data-scope="#emp-table">
+    <form method="post" action="{{ url_for('erp.employees_delete') }}"><input type="hidden" name="show" value="{{ show }}"></form>
+    <button type="button" class="btn danger bd-open" tabindex="-1" title="그만둔 직원은 지우지 말고 퇴사일을 넣는 걸 권합니다">삭제</button>
+    <span class="bd-ask" hidden><b class="warn">지울 직원 체크: <span class="bd-count">0</span>명 · 마우스로 [삭제하기]</b>
+      <button type="button" class="btn danger bd-yes" tabindex="-1">삭제하기</button>
+      <button type="button" class="btn bd-no">취소</button></span>
+  </div>
+</div>
+<div class="scroll">
+<table class="grid" id="emp-table">
+  <tr><th class="bd-col"></th><th>이름</th><th>부서</th><th>직급</th><th>주민번호 앞자리</th><th>생일</th><th class="num">나이</th>
+      <th>입사일</th><th>근속</th>{% if show != 'active' %}<th>퇴사일</th>{% endif %}<th>휴대폰</th><th>메일</th><th>메모</th><th></th></tr>
+  {% for e in rows %}
+  <tr class="{{ 'left-emp' if e.leave_date }}">
+    <td class="bd-col"><input type="checkbox" class="bd-check" value="{{ e.id }}"></td>
+    <td><a href="{{ url_for('erp.employee_form', eid=e.id) }}" data-popup data-size="emp"><b>{{ e.name }}</b></a>
+      {% if e.away %}<span class="tag away" title="{{ e.away.d }} ~ {{ e.away.d2 or '끝 미정' }}">{{ e.away.title }} 중</span>{% endif %}</td>
+    <td>{{ e.dept }}</td><td>{{ e.position }}</td>
+    <td>{{ e.rrn_front }}{% if e.rrn_front %}-*******{% endif %}</td>
+    <td>{{ e.birth_text }}{% if e.days_left is not none and e.days_left <= 7 %} 🎂{% endif %}</td>
+    <td class="num">{{ e.age if e.age is not none }}</td>
+    <td>{{ e.hire_date }}</td><td>{{ e.tenure if not e.leave_date }}</td>
+    {% if show != 'active' %}<td>{{ e.leave_date }}</td>{% endif %}
+    <td>{{ e.mobile }}</td>
+    <td>{% if e.email %}{{ e.email }}{% else %}<span class="muted">없음</span>{% endif %}</td>
+    <td class="memo-cell">{{ e.memo }}</td>
+    <td><a href="{{ url_for('hr.card', eid=e.id) }}" title="인사기록·근태·증명서·교육을 한 화면에">카드</a></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="14" class="muted">직원이 없습니다. 위 "직원 추가"로 등록해 주세요.</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

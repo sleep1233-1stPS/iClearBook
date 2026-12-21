@@ -1,0 +1,39 @@
+{% extends wl_layout %}
+{% block title %}직원·거래처 이름{% endblock %}
+{% block content %}
+{% set wl_tab = 'names' %}
+{% include "_wl_tabs.html" %}
+<p class="muted">이 작업일지 프로그램에서 쓰는 이름 목록이에요. 관리자 PC의 장부·ERP 와는 따로 관리돼요 (이름만 있고 다른 정보는 없음).</p>
+<div class="two-col">
+  <div class="panel">
+    <h2>직원 이름 <span class="muted small">(작업일지 쓸 때 고르는 이름)</span></h2>
+    <form method="post" class="inline-form">
+      <input type="hidden" name="act" value="add"><input type="hidden" name="kind" value="emp">
+      <input name="name" placeholder="새 직원 이름" required> <button class="btn primary small">넣기</button>
+    </form>
+    <table class="grid">
+      {% for n in employees %}
+      <tr><td>{{ n }}</td><td class="r">
+        <form method="post" class="inline"><input type="hidden" name="act" value="leave"><input type="hidden" name="kind" value="emp">
+          <input type="hidden" name="name" value="{{ n }}"><button class="btn small" tabindex="-1" title="퇴사 등으로 목록에서 빼기 (쓴 작업일지는 남음)">빼기</button></form>
+      </td></tr>
+      {% else %}<tr><td class="muted">아직 없습니다. 위에서 넣어 주세요.</td></tr>{% endfor %}
+    </table>
+  </div>
+  <div class="panel">
+    <h2>거래처 이름 <span class="muted small">(업체(원청) 칸 목록)</span></h2>
+    <form method="post" class="inline-form">
+      <input type="hidden" name="act" value="add"><input type="hidden" name="kind" value="client">
+      <input name="name" placeholder="새 거래처 이름" required> <button class="btn primary small">넣기</button>
+    </form>
+    <table class="grid">
+      {% for c in clients %}
+      <tr><td>{{ c.name }}</td><td class="muted small">{{ c.n }}건</td><td class="r">
+        {% if not c.n %}<form method="post" class="inline"><input type="hidden" name="act" value="delete"><input type="hidden" name="kind" value="client">
+          <input type="hidden" name="name" value="{{ c.name }}"><button class="btn small danger" tabindex="-1" onclick="return event.detail > 0">지우기</button></form>{% endif %}
+      </td></tr>
+      {% else %}<tr><td class="muted">아직 없습니다.</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

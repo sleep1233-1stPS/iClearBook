@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}공통 프리셋{% endblock %}
+{% block content %}
+<h1>공통 프리셋</h1>
+<p class="muted">여러 업체에 같이 쓰는 기본 단가입니다. 업체 화면에서 "공통 프리셋에서 복사해 오기"로 가져간 뒤 업체별로 단가를 고치면 됩니다.</p>
+{% set client_id = None %}
+{% include "_preset_table.html" %}
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}백업·복원{% endblock %}
+{% block content %}
+<h1>백업·복원</h1>
+<p><a class="btn" href="{{ url_for('main.pb_import') }}">📥 판매박사 자료 가져오기</a></p>
+
+<section class="panel">
+  <h2>백업 설정</h2>
+  <form method="post" action="{{ url_for('main.backup_settings') }}">
+    <div class="form-grid">
+      <label class="wide">백업 폴더 (이 PC의 폴더 경로. 예: D:\iClearBook백업, USB나 OneDrive 폴더도 됩니다)
+        <input name="backup_dir" value="{{ opts.dir if opts.dir != default_dir else '' }}" placeholder="비워 두면 {{ default_dir }}">
+      </label>
+      <label>보관할 백업 개수 (넘으면 오래된 것부터 지움)
+        <input name="backup_keep" value="{{ opts.keep }}" inputmode="numeric">
+      </label>
+    </div>
+    <label class="check"><input type="checkbox" name="backup_on_exit" value="1" {{ 'checked' if opts.on_exit }}>
+      프로그램을 끌 때 자동 백업 (위 <b>종료</b> 버튼, 또는 검은 실행 창을 닫을 때. 하루 한 번 켤 때도 백업)</label>
+    <p><button class="btn primary">저장</button></p>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="head-row">
+    <h2>백업 파일 <span class="muted">{{ backups|length }}개</span></h2>
+    <form method="post" action="{{ url_for('main.backup_now') }}"><button class="btn">💾 지금 백업</button></form>
+  </div>
+  <p class="muted">저장 위치: <span class="backup-path">{{ opts.dir }}</span></p>
+  {% if backups %}
+  <table class="grid">
+    <tr><th>백업 시각</th><th>구분</th><th>파일</th><th class="num">크기</th><th></th></tr>
+    {% for b in backups %}
+    <tr>
+      <td>{{ b.when.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+      <td>{{ b.label or '' }}</td>
+      <td class="backup-path">{{ b.name }}</td>
+      <td class="num">{{ (b.size / 1024) | round(0) | int }} KB</td>
+      <td>
+        <form method="post" action="{{ url_for('main.backup_restore') }}" class="inline"
+              onsubmit="return confirm('{{ b.when.strftime('%Y-%m-%d %H:%M') }} 백업으로 되돌릴까요?\n지금 장부는 \'복원전\' 백업으로 따로 남겨 둡니다.')">
+          <input type="hidden" name="name" value="{{ b.name }}">
+          <button class="btn small">이 백업으로 복원</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">아직 백업 파일이 없습니다.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>다른 곳의 백업 파일로 복원</h2>
+  <p class="muted">다른 PC나 USB에 있는 백업 파일(.zip, 또는 iclearbook.db)을 골라 되돌립니다. 지금 장부는 '복원전' 백업으로 남겨 둡니다.</p>
+  <form method="post" action="{{ url_for('main.backup_restore') }}" enctype="multipart/form-data"
+        onsubmit="return confirm('고른 백업 파일로 장부를 되돌릴까요?')">
+    <input type="file" name="file" accept=".zip,.db">
+    <button class="btn">복원</button>
+  </form>
+</section>
+{% endblock %}
