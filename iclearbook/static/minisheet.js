@@ -4,7 +4,20 @@
   const table = document.getElementById('ms'), thead = table.tHead, tbody = table.tBodies[0];
   const wrap = document.getElementById('ms-wrap'), status = document.getElementById('ms-status');
   const qBox = document.getElementById('ms-q');
-  const COLS = M.cols, EDIT = COLS.filter(c => c.type !== 'auto').map(c => c.f);
+  // 열 순서·너비·줄 높이는 PC마다 기억 (표로 입력과 같게, 메뉴 없이 '원래대로' 버튼)
+  const LAYOUT_KEY = 'ms-layout-' + M.kind;
+  let LAYOUT = {};
+  try { LAYOUT = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') || {}; } catch (e) { LAYOUT = {}; }
+  const saveLayout = () => localStorage.setItem(LAYOUT_KEY, JSON.stringify(LAYOUT));
+  let COLS = (() => {
+    const by = {}; M.cols.forEach(c => { by[c.f] = c; });
+    const order = (LAYOUT.order || []).filter(f => by[f]);
+    M.cols.forEach(c => { if (!order.includes(c.f)) order.push(c.f); });
+    const out = order.map(f => by[f]);
+    out.forEach(c => { const w = LAYOUT.w && LAYOUT.w[c.f]; if (w >= 30 && w <= 800) c.w = w; });
+    return out;
+  })();
+  const EDIT = COLS.filter(c => c.type !== 'auto').map(c => c.f);
   let rows = [], deleted = new Set();
 
   // 목록 칸(택배사·배송·입력·거래처)은 datalist 로: 골라도 되고 직접 적어도 된다
@@ -35,7 +48,7 @@
     table.style.setProperty('--z', zoom);
     const L = thead.rows[0].cells;
     L[0].style.width = Math.round(40 * zoom) + 'px';
-    COLS.forEach((c, i) => { L[i + 1].style.width = GROW.includes(c.f) ? '' : Math.round(c.w * zoom) + 'px'; });
+    COLS.forEach((c, i) => { L[i + 1].style.width = GROW.includes(c.f) && !(LAYOUT.w && LAYOUT.w[c.f]) ? '' : Math.round(c.w * zoom) + 'px'; });
     L[L.length - 1].style.width = Math.round(30 * zoom) + 'px';
     table.style.width = '100%';
     table.style.minWidth = Math.round((70 + COLS.reduce((a, c) => a + c.w, 0)) * zoom) + 'px';
@@ -43,6 +56,62 @@
     const top = thead.rows[0].getBoundingClientRect().height;
     [...thead.rows[1].cells].forEach(th => { th.style.top = top + 'px'; });
   }
+  // 열 머리 오른쪽 경계 끌기 = 너비, 제목 줄 옆으로 끌기 = 열 옮기기, 줄 번호 아래 경계 끌기 = 줄 높이
+  const moveMark = document.createElement('div'); moveMark.className = 'col-move-mark'; moveMark.hidden = true; document.body.appendChild(moveMark);
+  const nearRight = (th, e) => th.getBoundingClientRect().right - e.clientX <= 6;
+  thead.addEventListener('mousemove', e => {
+    const th = e.target.closest('th[data-c]'); if (th) th.style.cursor = nearRight(th, e) ? 'col-resize' : '';
+  });
+  thead.addEventListener('mousedown', e => {
+    const th = e.target.closest('th[data-c]'); if (!th || e.button !== 0) return;
+    const ci = +th.dataset.c; e.preventDefault();
+    if (nearRight(th, e)) {
+      const x0 = e.clientX, w0 = th.getBoundingClientRect().width / zoom;
+      const move = ev => { COLS[ci].w = Math.max(30, Math.min(800, Math.round(w0 + (ev.clientX - x0) / zoom))); LAYOUT.w = LAYOUT.w || {}; LAYOUT.w[COLS[ci].f] = COLS[ci].w; setZoom(zoom); };
+      const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); saveLayout(); };
+      document.addEventListener('mousemove', move); document.addEventListener('mouseup', up); return;
+    }
+    if (!th.closest('tr.labels')) return;
+    const x0 = e.clientX; let moving = false, target = ci;
+    const LBL = () => [...thead.rows[1].cells];
+    const move = ev => {
+      if (!moving && Math.abs(ev.clientX - x0) < 10) return;
+      moving = true; const L = LBL(); target = 0;
+      L.forEach((h, i) => { const r = h.getBoundingClientRect(); if (ev.clientX > r.left + r.width / 2) target = i + 1; });
+      const ref = target < L.length ? L[target].getBoundingClientRect().left : L[L.length - 1].getBoundingClientRect().right;
+      const wr = wrap.getBoundingClientRect();
+      Object.assign(moveMark.style, { left: (ref - 2) + 'px', top: wr.top + 'px', height: wr.height + 'px' }); moveMark.hidden = false;
+    };
+    const up = () => {
+      document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); moveMark.hidden = true;
+      if (!moving || target === ci || target === ci + 1) return;
+      if (rows.some(r => r.dirty) || deleted.size) { say('열을 옮기려면 먼저 저장(Ctrl+S)해 주세요.', 'warn'); return; }
+      const c = COLS.splice(ci, 1)[0]; COLS.splice(target > ci ? target - 1 : target, 0, c);
+      LAYOUT.order = COLS.map(x => x.f); saveLayout(); rebuild();
+    };
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+  });
+  let rowH = Math.max(18, Math.min(80, +LAYOUT.rh || 26));
+  table.style.setProperty('--rh', rowH + 'px');
+  tbody.addEventListener('mousemove', e => { const th = e.target.closest('th.rh'); if (th) th.style.cursor = th.getBoundingClientRect().bottom - e.clientY <= 5 ? 'row-resize' : ''; });
+  tbody.addEventListener('mousedown', e => {
+    const th = e.target.closest('th.rh');
+    if (!th || e.button !== 0 || th.getBoundingClientRect().bottom - e.clientY > 5) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const y0 = e.clientY, h0 = rowH;
+    const move = ev => { rowH = Math.max(18, Math.min(80, Math.round(h0 + (ev.clientY - y0) / zoom))); table.style.setProperty('--rh', rowH + 'px'); };
+    const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); LAYOUT.rh = rowH; saveLayout(); };
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+  }, true);
+  function rebuild() {
+    const data = rows.filter(r => r.id).map(r => Object.assign({ id: r.id }, r.vals));
+    head(); render(data); paint();
+  }
+  const resetBtn = document.getElementById('ms-reset');
+  if (resetBtn) resetBtn.addEventListener('click', () => {
+    if (rows.some(r => r.dirty) || deleted.size) { say('먼저 저장(Ctrl+S)한 뒤 다시 눌러 주세요.', 'warn'); return; }
+    localStorage.removeItem(LAYOUT_KEY); location.reload();
+  });
   window.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setZoom(zoom + (e.deltaY < 0 ? 0.1 : -0.1)); }, { passive: false });
   document.addEventListener('keydown', e => { if (e.ctrlKey && e.key === '0') { e.preventDefault(); setZoom(1); } });
   const zl = document.getElementById('ms-zoom'); if (zl) zl.addEventListener('click', () => setZoom(1));

@@ -4,7 +4,7 @@
   const OPTS = DATA.opts, SEP = '|';
   let PENDING = new Set(DATA.pending);
   // 디자인 파트(틀 고정) | 프린트 파트(프린트 특이사항을 앞으로) | 프레스 파트
-  const COLS = [
+  const DEFAULT_COLS = [
     { f: 'source_no', label: 'No.', ro: true, w: 44 },
     { f: 'folder', label: '작업 폴더', w: 150, part: 'f' },  // 사용자 요청: 왼쪽 끝 (오른쪽 끝은 잘 안 감)
     { f: 'work_date', label: '일자', type: 'date', w: 96, part: 'd' },
@@ -30,8 +30,27 @@
     { f: 'note', label: '특이사항', w: 140, part: 's' },
     { f: 'sample', label: '샘플', type: 'flag', w: 50, part: 's' },
   ];
+  // 열 순서·너비·줄 높이는 PC마다 기억한다 (사용자 요청: 적응 기간엔 예전 엑셀 모양으로, 나중에 '원래대로')
+  const LAYOUT_KEY = 'sheet-layout';
+  let LAYOUT = {};
+  try { LAYOUT = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') || {}; } catch (e) { LAYOUT = {}; }
+  const saveLayout = () => localStorage.setItem(LAYOUT_KEY, JSON.stringify(LAYOUT));
+  const COLS = (() => {
+    const by = {}; DEFAULT_COLS.forEach(c => { by[c.f] = Object.assign({}, c); });
+    const order = (LAYOUT.order || []).filter(f => by[f] && f !== 'source_no');
+    DEFAULT_COLS.forEach(c => { if (c.f !== 'source_no' && !order.includes(c.f)) order.push(c.f); });
+    const out = [by.source_no].concat(order.map(f => by[f]));
+    out.forEach(c => { const w = LAYOUT.w && LAYOUT.w[c.f]; if (w >= 30 && w <= 800) c.w = w; });
+    return out;
+  })();
   const EDIT = COLS.filter(c => !c.ro).map(c => c.f);
-  const FROZEN = COLS.filter(c => c.part === 'd' || c.part === 'f').length + 1;  // No. + 작업 폴더 + 디자인 파트
+  // 파트 머리(디자인·프린트·프레스): 같은 파트가 이어진 칸끼리 묶는다 (열을 옮기면 나뉠 수 있음)
+  const partKey = c => (c.part === 'd' || c.part === 'p' || c.part === 's') ? c.part : '';
+  const PART_TITLE = { '': '', d: '디자인 파트', p: '프린트 파트', s: '프레스 파트' }, PART_CLS = { '': 'part0', d: 'part1', p: 'part2', s: 'part3' };
+  const parts = [];
+  COLS.forEach((c, i) => { const k = partKey(c), g = parts[parts.length - 1]; if (g && g.k === k) g.n++; else parts.push({ k, start: i, n: 1 }); });
+  // 틀 고정 = 맨 앞부터 이어진 No.·작업 폴더·디자인 파트 칸
+  let FROZEN = 0; while (FROZEN < COLS.length && (FROZEN === 0 || partKey(COLS[FROZEN]) === '' || partKey(COLS[FROZEN]) === 'd')) FROZEN++;
   // 예전 작업일지 엑셀의 '일자'(D열)~'특이사항'(Y열) 순서. 이 모양으로 붙여넣으면 칸을 찾아 넣는다 (장부 복사본은 버림)
   const EXCEL = ['work_date', 'writer', 'client_name', 'job_name', null, 'order_qty', 'print_writer', 'work_qty', 'unit',
     'equipment', 'machine', 'profile', 'material', 'print_done', 'print_note', 'fabric', 'press_machine', 'temperature',
@@ -57,13 +76,12 @@
 
   // ---------- 표 그리기 ----------
   const head = table.tHead;
-  const parts = [['', 2], ['디자인 파트', 5], ['프린트 파트', 9], ['프레스 파트', 8]];
   // 엑셀처럼: 왼쪽 위 모서리(전체 고르기) + 열 머리(A, B, C…) + 줄 머리(1, 2, 3…)
   const letter = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + i % 26);
   const fcls = i => `fc${i}${i < FROZEN ? ' frz' : ''}${i === FROZEN - 1 ? ' frz-last' : ''}`;
   head.innerHTML = '<tr class="letters"><th class="corner" rowspan="3" title="전체 고르기 (Ctrl+A)"></th>' +
     COLS.map((c, i) => `<th class="col-l ${fcls(i)}" data-c="${i}" style="min-width:${c.w}px;width:${c.w}px">${letter(i)}</th>`).join('') + '</tr>' +
-    '<tr class="parts">' + parts.map(([t, n], i) => `<th colspan="${n}" class="part${i}${i < 2 ? ' pc' + i + ' frz' : ''}${i === 1 ? ' frz-last' : ''}">${t}</th>`).join('') + '</tr>' +
+    '<tr class="parts">' + parts.map((g, i) => `<th colspan="${g.n}" class="${PART_CLS[g.k]}${g.start + g.n <= FROZEN ? ' pc' + i + ' frz' : ''}${g.start + g.n === FROZEN ? ' frz-last' : ''}">${PART_TITLE[g.k]}</th>`).join('') + '</tr>' +
     '<tr class="labels">' + COLS.map((c, i) => `<th class="${fcls(i)}" data-c="${i}">${c.label}</th>`).join('') + '</tr>';
   const LABELS = head.rows[2].cells, LETTERS = [...head.rows[0].cells].slice(1), CORNER = head.rows[0].cells[0];
   // Ctrl+휠 = 표만 확대·축소 (엑셀처럼, 도구줄과 화면 틀은 그대로). Ctrl+0 = 100%
@@ -439,6 +457,8 @@
   head.addEventListener('mousedown', e => {
     const th = e.target.closest('th');
     if (!th || th.closest('tr.parts')) return;
+    if (th !== CORNER && e.button === 0 && th.getBoundingClientRect().right - e.clientX <= 6) { startColResize(e, +th.dataset.c); return; }
+    if (th.closest('tr.labels') && e.button === 0 && !e.shiftKey && +th.dataset.c > 0) startColMove(e, +th.dataset.c);
     e.preventDefault(); ddClose();
     const first = step(-1, 1), last = step(rows.length, -1);
     if (th === CORNER) {  // 모서리 = 전체 고르기
@@ -1084,6 +1104,7 @@
     ['위에 빈 줄 넣기', 'Ctrl++', () => insertRows()],
     ['줄 지우기', 'Ctrl+-', () => deleteRows()],
     null,
+    ['열 순서·너비·줄 높이 원래대로', '', () => resetLayout()],
     ['한 건씩 입력 화면에서 열기', '', () => { const r = rows[sel.cr]; if (r && r.id) location.href = location.pathname.replace(/\/sheet$/, '/' + r.id); else say('저장된 줄만 열 수 있습니다.', 'warn'); }],
   ];
   function showMenu(x, y) {
@@ -1158,6 +1179,69 @@
   document.getElementById('help-close').addEventListener('click', () => help.close());
   window.addEventListener('keydown', e => { if (e.key === 'F1') { e.preventDefault(); help.showModal(); } });
 
+  // ---------- 열 너비·열 옮기기·줄 높이 (엑셀처럼 머리 경계를 끌기) ----------
+  head.addEventListener('mousemove', e => {  // 열 머리 오른쪽 경계에서는 ↔ 모양
+    const th = e.target.closest('th');
+    if (!th || th === CORNER || th.closest('tr.parts')) return;
+    th.style.cursor = th.getBoundingClientRect().right - e.clientX <= 6 ? 'col-resize' : '';
+  });
+  function startColResize(e, ci) {
+    e.preventDefault(); e.stopPropagation();
+    const x0 = e.clientX, w0 = COLS[ci].w;
+    const move = ev => { COLS[ci].w = Math.max(30, Math.min(800, Math.round(w0 + (ev.clientX - x0) / zoom))); setZoom(zoom); };
+    const up = () => {
+      document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+      LAYOUT.w = LAYOUT.w || {}; LAYOUT.w[COLS[ci].f] = COLS[ci].w; saveLayout(); applyFreeze();
+    };
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+  }
+  // 제목 줄(일자·작성자…)을 옆으로 끌어 놓으면 그 자리로 열을 옮긴다. 화면을 새로 그려야 해서 저장 안 한 줄이 있으면 막는다
+  const moveMark = document.createElement('div'); moveMark.className = 'col-move-mark'; moveMark.hidden = true; document.body.appendChild(moveMark);
+  function startColMove(e, ci) {
+    const x0 = e.clientX; let moving = false, target = ci;
+    const move = ev => {
+      if (!moving && Math.abs(ev.clientX - x0) < 10) return;
+      moving = true; dragging = false;
+      let t = 1;
+      for (let i = 1; i < NC; i++) { const r = LABELS[i].getBoundingClientRect(); if (ev.clientX > r.left + r.width / 2) t = i + 1; }
+      target = t;
+      const ref = target < NC ? LABELS[target].getBoundingClientRect().left : LABELS[NC - 1].getBoundingClientRect().right;
+      const wr = wrap.getBoundingClientRect();
+      Object.assign(moveMark.style, { left: (ref - 2) + 'px', top: wr.top + 'px', height: wr.height + 'px' }); moveMark.hidden = false;
+      moveMark.textContent = '';
+    };
+    const up = () => {
+      document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); moveMark.hidden = true;
+      if (!moving || target === ci || target === ci + 1) return;
+      if (dirtyRows().length || removed.length) { say('열을 옮기려면 먼저 저장(Ctrl+S)해 주세요. 화면을 새로 그려야 합니다.', 'warn'); return; }
+      const order = COLS.slice(1).map(c => c.f), f = COLS[ci].f;
+      order.splice(ci - 1, 1);
+      order.splice(target - 1 - (target > ci ? 1 : 0), 0, f);
+      LAYOUT.order = order; saveLayout(); location.reload();
+    };
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+  }
+  // 줄 높이: 줄 번호 아래 경계를 끌면 모든 줄 높이가 같이 바뀐다
+  let rowH = Math.max(18, Math.min(80, +LAYOUT.rh || 26));
+  table.style.setProperty('--rh', rowH + 'px');
+  tbody.addEventListener('mousemove', e => {
+    const th = e.target.closest('th.rh'); if (!th) return;
+    th.style.cursor = th.getBoundingClientRect().bottom - e.clientY <= 5 ? 'row-resize' : '';
+  });
+  tbody.addEventListener('mousedown', e => {
+    const th = e.target.closest('th.rh');
+    if (!th || e.button !== 0 || th.getBoundingClientRect().bottom - e.clientY > 5) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const y0 = e.clientY, h0 = rowH;
+    const move = ev => { rowH = Math.max(18, Math.min(80, Math.round(h0 + (ev.clientY - y0) / zoom))); table.style.setProperty('--rh', rowH + 'px'); };
+    const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); LAYOUT.rh = rowH; saveLayout(); };
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+  }, true);
+  function resetLayout() {
+    if (dirtyRows().length || removed.length) { say('먼저 저장(Ctrl+S)한 뒤 다시 눌러 주세요.', 'warn'); return; }
+    localStorage.removeItem(LAYOUT_KEY); location.reload();
+  }
+
   // 창이 최대화면 디자인 파트까지 틀 고정 (오른쪽으로는 프린트·프레스만 움직임), 아니면 전체가 같이 움직임
   const freezeStyle = document.createElement('style');
   document.head.appendChild(freezeStyle);
@@ -1169,7 +1253,7 @@
     const base = CORNER.offsetLeft;
     let css = '';
     for (let i = 0; i < FROZEN; i++) css += `.sheet.freeze .fc${i} { left: ${LABELS[i].offsetLeft - base}px; }\n`;
-    css += `.sheet.freeze .pc0 { left: ${LABELS[0].offsetLeft - base}px; } .sheet.freeze .pc1 { left: ${LABELS[C0].offsetLeft - base}px; }\n`;
+    parts.forEach((g, i) => { if (g.start + g.n <= FROZEN) css += `.sheet.freeze .pc${i} { left: ${LABELS[g.start].offsetLeft - base}px; }\n`; });
     freezeStyle.textContent = css;
   }
   applyFreeze();

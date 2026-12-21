@@ -501,8 +501,8 @@ details.panel[open] summary { margin-bottom: 10px; }
 .sheet .fc0 { position: sticky; left: calc(38px * var(--z, 1)); z-index: 1; text-align: center; }
 .sheet thead th.fc0, .sheet tr.parts th.pc0 { position: sticky; left: calc(38px * var(--z, 1)); z-index: 3; }
 .sheet tr.parts .part1 { background: #e6eefb; } .sheet tr.parts .part2 { background: #e9f5ec; } .sheet tr.parts .part3 { background: #f6efe3; }
-.sheet td { border-right: 1px solid #b4bfcc; border-bottom: 1px solid #b4bfcc; padding: 0; height: calc(26px * var(--z, 1)); position: relative; }
-.sheet td input { border: 0; border-radius: 0; width: 100%; height: calc(26px * var(--z, 1)); padding: calc(2px * var(--z, 1)) calc(5px * var(--z, 1)); background: transparent; font: inherit; outline: none; }
+.sheet td { border-right: 1px solid #b4bfcc; border-bottom: 1px solid #b4bfcc; padding: 0; height: calc(var(--rh, 26px) * var(--z, 1)); position: relative; }
+.sheet td input { border: 0; border-radius: 0; width: 100%; height: calc(var(--rh, 26px) * var(--z, 1)); padding: calc(2px * var(--z, 1)) calc(5px * var(--z, 1)); background: transparent; font: inherit; outline: none; }
 .sheet td.num input { text-align: right; }
 .sheet td.ro input { color: #6b7685; }
 .sheet td.fc0 { background: #f3f5f8; }
@@ -556,7 +556,7 @@ details.panel[open] summary { margin-bottom: 10px; }
 .sheet-menu .mi:hover { background: #2563c9; color: #fff; } .sheet-menu .mi:hover small { color: #dbe8fb; }
 .sheet-menu hr { border: 0; border-top: 1px solid #e1e6ec; margin: 4px 0; }
 .sheet tr.to-del td { background: #fbd5d2 !important; }
-.sheet thead tr.labels th { cursor: s-resize; }
+.sheet thead tr.labels th { cursor: grab; }  /* 제목 줄을 끌면 열 옮기기, 누르면 열 고르기 */
 .del-ask { background: #fdecea; border-color: #f2b8b2; }
 .cf-dlg { width: min(760px, 94vw); }
 .cf-item { border: 1px solid #e1e6ec; border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
@@ -689,7 +689,9 @@ body.sheet-body .sheet-zoom { min-width: 3.2em; text-align: right; cursor: point
 .sheet.ms td[data-f="charge"][data-v="서비스"] input { color: #b42318; font-weight: 600; }
 .ms-legend i { font-style: normal; padding: 0 5px; border-radius: 3px; margin-right: 3px; }
 .sheet.ms tr.letters th { position: sticky; top: 0; }
-.sheet.ms td input { font-size: inherit; height: calc(26px * var(--z, 1)); }
+.sheet.ms td input { font-size: inherit; height: calc(var(--rh, 26px) * var(--z, 1)); }
 .sheet.ms td input:focus { box-shadow: none; }
 .sheet.ms td.cur input { background: #fff; }
 .sheet.ms td.sel { background: #dbe8fb !important; }
+
+.col-move-mark { position: fixed; width: 4px; background: #2563c9; z-index: 70; pointer-events: none; border-radius: 2px; }
