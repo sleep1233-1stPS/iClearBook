@@ -9,7 +9,8 @@ import os
 import threading
 import time
 
-GRACE = 6.0  # 초: 화면을 옮기는 중이면 그 사이 새 화면이 열린다
+GRACE = 6.0  # 초: 화면을 옮기는 중('nav')이면 그 사이 새 화면이 열린다
+CLOSE_GRACE = 0.8  # 초: 창을 닫음('close') = 거의 바로 묻는다 (스크립트로 화면을 옮기는 드문 경우만 대비)
 
 _lock = threading.Lock()
 _open = {}            # 화면 id → 마지막으로 열린 때
@@ -17,8 +18,10 @@ _asking = False
 _timer = None
 
 
-def page_event(page_id, event, ask, grace=GRACE):
-    """화면 열림('open')·닫힘('close'). 이 PC의 화면이 다 닫히면 grace 초 뒤 ask() 를 부른다."""
+def page_event(page_id, event, ask, grace=None):
+    """화면 열림('open')·닫힘('close' 창 닫기, 'nav' 다른 화면으로). 이 PC의 화면이 다 닫히면 잠깐 뒤 ask() 를 부른다."""
+    if grace is None:
+        grace = CLOSE_GRACE if event == "close" else GRACE
     global _timer
     if not page_id:
         return

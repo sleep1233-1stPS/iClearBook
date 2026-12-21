@@ -3,8 +3,19 @@
     if (window.top !== window || !/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) || !navigator.sendBeacon) return;
     var id = Math.random().toString(36).slice(2) + Date.now().toString(36), url = {{ url_for('work.win_event') | tojson }};
     var send = function (ev) { try { navigator.sendBeacon(url, ev + ' ' + id); } catch (e) {} };
+    // 화면을 옮기는 것(링크·저장 버튼·F5)과 창을 닫는 것을 구분한다: 닫을 때만 바로 묻는다
+    var nav = false, navT = null;
+    var moving = function () { nav = true; clearTimeout(navT); navT = setTimeout(function () { nav = false; }, 3000); };
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (a && !a.target && !a.hasAttribute('download') && a.origin === location.origin && !/^#/.test(a.getAttribute('href'))) moving();
+    }, true);
+    document.addEventListener('submit', function (e) { if (!e.target.target) moving(); }, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R'))) moving(); }, true);
+    var reload = location.reload.bind(location);
+    try { location.reload = function () { moving(); reload(); }; } catch (e) {}
     send('open');
-    window.addEventListener('pagehide', function () { send('close'); });
+    window.addEventListener('pagehide', function () { send(nav ? 'nav' : 'close'); });
     window.addEventListener('pageshow', function (e) { if (e.persisted) send('open'); });
   })();
 </script>
