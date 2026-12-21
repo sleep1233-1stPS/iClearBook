@@ -5,13 +5,15 @@
 {% include "_wl_tabs.html" %}
 <div class="panel">
   <h2>서버 폴더</h2>
-  <p class="muted small">직원들은 서버 PC의 작업일지 프로그램에 접속해 쓰고, 내용은 서버 PC 공유 폴더의 <code>{{ file_name }}</code> 에 저장돼요.
-    이 PC(관리자)는 그 파일을 <b>읽기만</b> 해요. 자동 가져오기를 켜 두면 프로그램을 켤 때, 그리고 켜져 있는 동안 서버 파일이 바뀔 때마다(1분마다 확인) 바뀐 것만 가져와요.</p>
+  <p class="muted small">직원들은 서버 PC의 작업일지 프로그램에 접속해 쓰고, 내용은 서버 PC 폴더의 <code>{{ file_name }}</code> 에 저장돼요.
+    아래 칸에는 둘 중 하나를 넣어요: <b>관리자 PC 연결 코드</b>(서버 PC 작업일지 설정 › <b>직원 PC 연결</b> 탭에 있는 <code>ICB-</code>로 시작하는 글자. 공유 폴더가 필요 없어요)
+    또는 <b>공유 폴더 경로</b>(예: <code>\\서버PC\공유\작업일지</code>).</p>
   <form method="post" class="inline-form">
-    <input name="folder" value="{{ path }}" size="50" placeholder="예: \\서버PC\공유\작업일지">
+    <input name="folder" value="{{ path }}" size="50" placeholder="예: ICB-192.168.0.10-5100-K7Q2M9AB 또는 \\서버PC\공유\작업일지">
     <label class="check-line"><input type="checkbox" name="auto" value="1" {{ 'checked' if auto }}> 자동 가져오기</label>
     <button class="btn primary">저장</button>
-    {% if path %}{% if exists %}<span class="ok-text">✓ 작업일지 파일 있음 (작업 {{ folder_n }}건)</span>
+    {% if path %}{% if exists %}<span class="ok-text">✓ {{ '서버 PC에 연결됨' if is_url else '작업일지 파일 있음' }} (작업 {{ folder_n }}건)</span>
+    {% elif is_url %}<span class="warn">서버 PC에 연결되지 않아요 (서버 PC 작업일지 프로그램이 켜져 있는지 확인)</span>
     {% elif dir_ok %}<span class="warn">폴더는 열리지만 작업일지 파일이 아직 없어요</span>
     {% else %}<span class="warn">폴더가 열리지 않아요</span>{% endif %}{% endif %}
   </form>

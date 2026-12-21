@@ -654,7 +654,8 @@ def access():
         return redirect(url_for("wl.access"))
     ip = lan_ip()
     running_lan = current_app.config.get("LAN_HOST", False)
-    return render_template("wl_access.html", on=get_settings(db).get("staff_access") == "1", ip=ip,
+    code = connect_code(db, ip or socket.gethostname(), _port()) if current_app.config.get("WORKLOG_ONLY") else ""
+    return render_template("wl_access.html", on=get_settings(db).get("staff_access") == "1", ip=ip, code=code,
                            host=socket.gethostname(), port=_port(), running_lan=running_lan,
                            employees=_employees(db), **_badge_counts(db))
 
@@ -860,6 +861,56 @@ def names():
     return render_template("wl_names.html", employees=_employees(db), clients=clients, **_badge_counts(db))
 
 
+# ---------- 서버 PC → 관리자 PC: 작업일지 파일 사본 (공유 폴더 없이 주소로 가져오기) ----------
+
+def sync_key(db):
+    """관리자 PC 연결 코드의 비밀 부분 (서버 PC가 처음 한 번 만들어 기억). 모르는 PC는 작업일지 파일을 받을 수 없다."""
+    key = get_settings(db).get("sync_key", "")
+    if not key:
+        import secrets
+        key = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8))  # 헷갈리는 글자(O0I1) 뺌
+        save_settings(db, {"sync_key": key})
+    return key
+
+
+def connect_code(db, ip, port):
+    return f"ICB-{ip}-{port}-{sync_key(db)}"
+
+
+def _sync_db_path():
+    if not current_app.config.get("WORKLOG_ONLY"):
+        abort(404)  # 서버 PC(작업일지 전용 프로그램)에서만
+    if request.headers.get("X-ICB-Key", "") != sync_key(get_db()):
+        abort(403)  # 연결 코드를 모르는 PC
+    return current_app.config["DATABASE"]
+
+
+@bp.route("/sync/stamp")
+def sync_stamp():
+    st = os.stat(_sync_db_path())
+    return Response(f"{st.st_mtime_ns} {st.st_size}", mimetype="text/plain")
+
+
+@bp.route("/sync/db")
+def sync_db():
+    """지금 작업일지 파일의 사본 (쓰는 중이어도 깨지지 않게 SQLite 백업으로 떠서 보낸다)."""
+    import sqlite3
+    import tempfile
+    src = sqlite3.connect(_sync_db_path(), timeout=30)
+    fd, tmp = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    dst = sqlite3.connect(tmp)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    with open(tmp, "rb") as f:
+        data = f.read()
+    os.remove(tmp)
+    return Response(data, mimetype="application/octet-stream")
+
+
 # ---------- 관리자 PC: 서버 폴더의 작업일지 가져오기 ----------
 
 @admin.route("/folder", methods=["GET", "POST"])
@@ -868,8 +919,21 @@ def folder():
     db = get_db()
     if request.method == "POST":
         path = request.form.get("folder", "").strip().strip('"')
+        if wlsync.parse_code(path):
+            path = wlsync.parse_code(path)
+        elif wlsync.is_url(path):
+            flash("서버 PC 주소만으로는 연결할 수 없습니다. 서버 PC 작업일지 설정 › 직원 PC 연결 탭의 "
+                  "'관리자 PC 연결 코드'(ICB-로 시작)를 넣어 주세요.", "error")
+            return redirect(url_for("wl.folder"))
         save_settings(db, {"worklog_folder": path, "worklog_auto": "1" if request.form.get("auto") else "0"})
-        if path and not os.path.isdir(path):
+        if wlsync.is_url(path):
+            try:
+                wlsync.remote_stamp(path)
+                flash("저장했습니다. 서버 PC 작업일지 프로그램에 연결됐어요.")
+            except Exception as exc:
+                flash(f"서버 PC에 연결하지 못했습니다: {path} ({exc}). 서버 PC 작업일지 프로그램이 켜져 있는지, "
+                      "주소(직원 PC 주소와 같음)가 맞는지 확인해 주세요.", "error")
+        elif path and not os.path.isdir(path):
             flash(f"폴더를 찾을 수 없습니다: {path} (서버 PC 공유 폴더가 이 PC에서 열리는지 확인해 주세요)", "error")
         else:
             flash("저장했습니다.")
@@ -877,7 +941,15 @@ def folder():
     st = get_settings(db)
     path = wlsync.folder_of(db)
     diff, error = None, ""
-    exists = bool(path) and os.path.exists(wlsync.db_path(path))
+    exists = False
+    if wlsync.is_url(path):
+        try:
+            wlsync.fetch(path)
+            exists = True
+        except Exception as exc:
+            error = f"서버 PC에 연결하지 못했습니다 ({exc}). 서버 PC 작업일지 프로그램이 켜져 있는지 확인해 주세요."
+    else:
+        exists = bool(path) and os.path.exists(wlsync.db_path(path))
     if exists and request.args.get("compare"):
         try:
             diff = wlsync.compare(db, path)
@@ -893,7 +965,9 @@ def folder():
             src.close()
         except Exception as exc:
             error = error or f"작업일지 파일을 읽지 못했습니다: {exc}"
-    return render_template("wl_folder.html", path=path, exists=exists, dir_ok=bool(path) and os.path.isdir(path),
+    return render_template("wl_folder.html", path=wlsync.to_code(path) if wlsync.is_url(path) else path,
+                           exists=exists, is_url=wlsync.is_url(path),
+                           dir_ok=bool(path) and not wlsync.is_url(path) and os.path.isdir(path),
                            diff=diff, error=error, labels=wlsync.LABELS, file_name=wlsync.DB_FILE,
                            last=st.get("worklog_last_import", ""), mine_n=mine_n, folder_n=folder_n,
                            auto=wlsync.auto_on(db), auto_at=st.get("worklog_auto_at", ""),

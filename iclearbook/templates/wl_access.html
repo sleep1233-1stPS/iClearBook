@@ -32,6 +32,13 @@
       → 작업일지 표의 📂 를 눌러도 폴더가 안 열리는 직원 PC에서 한 번 실행하세요. 시험으로 C 드라이브 창이 열리면 된 것이고, 그 뒤 크롬을 모두 닫았다 다시 켜면 📂 가 열립니다.</li>
     <li>직원은 처음에 자기 이름을 고릅니다. 이름 목록은 {{ '작업일지 설정 › 직원·거래처 이름' if wl_only else 'ERP › 직원(퇴사자 제외)' }}입니다{% if not employees %} — <span class="warn">아직 등록된 직원이 없습니다</span>{% else %}: {{ employees | join(', ') }}{% endif %}.</li>
   </ol>
+  {% if code %}<h2 style="margin-top:18px">관리자 PC 연결 코드</h2>
+  <p>관리자 PC iClearBook › 거래처 › 작업일지 › 작업일지 설정 › <b>서버 폴더에서 가져오기</b> 칸에 아래 코드를 붙여 넣고 저장하면,
+    공유 폴더 없이 이 PC의 작업일지·택배·연락처를 가져갑니다. 코드를 모르는 PC는 작업일지 파일을 받을 수 없어요.</p>
+  <p><code class="big-url" id="sync-code">{{ code }}</code>
+    <button type="button" class="btn small" onclick="navigator.clipboard.writeText(document.getElementById('sync-code').textContent).then(() => { this.textContent = '복사했어요'; })">복사</button></p>
+  <p class="muted small">이 PC 주소(숫자)가 바뀌면 코드도 바뀝니다. 관리자 PC에서 연결이 안 되면 새 코드를 다시 넣어 주세요.</p>
+  {% endif %}
   <p class="muted small">이 PC를 끄거나 {{ '작업일지 서버 창을 닫으면' if wl_only else 'iClearBook 을 종료하면' }} 직원 PC에서도 작업일지가 열리지 않습니다.
     주소의 숫자({{ ip }})는 공유기가 가끔 바꿀 수 있습니다. 직원 PC에서 안 열리면 이 화면의 주소가 바뀌었는지 확인하고 바로가기를 다시 내려받아 주세요
     (공유기에서 이 PC 주소를 고정해 두면 바뀌지 않습니다).</p>

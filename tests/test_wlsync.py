@@ -228,3 +228,51 @@ def test_admin_gets_shipping_from_server_read_only(app, client, tmp_path):
     assert sc.post("/work/ship/save", json={"rows": [{"ship_date": "2026-12-03", "client_name": "나다"}]}).status_code == 200
     assert wlsync.auto_sync_once(a) is not None
     assert a.execute("SELECT COUNT(*) FROM wl_shipments").fetchone()[0] == 2
+
+
+def test_admin_fetches_by_server_address(app, client, tmp_path, monkeypatch):
+    """공유 폴더 없이 서버 PC 주소(http://IP:5100)로 사본을 받아 가져온다."""
+    folder = tmp_path / "local_on_server"
+    folder.mkdir()
+    server, sc = _server(folder)
+    from iclearbook import worklog as wlg
+    with server.app_context():
+        from iclearbook.db import get_db
+        wlg.save_work(get_db(), {**{f: "" for f in wlg.WORK_FIELDS}, "work_date": "2026-12-01", "client_name": "가나상사",
+                                 "job_name": "주소로가져오기", "order_qty": "5장"}, None, who="직원")
+    sc.post("/work/ship/save", json={"rows": [{"ship_date": "2026-12-02", "client_name": "가나상사"}]})
+    calls = []
+
+    def fake_get(url, key="", timeout=15):
+        calls.append(url)
+        path = url.split("192.168.0.10:5100", 1)[1]
+        r = sc.get(path, environ_base=STAFF, headers={"X-ICB-Key": key})
+        assert r.status_code == 200
+        return r.data
+    # 서버 화면의 연결 코드
+    acc = sc.get("/works/setup/access").get_data(as_text=True)
+    import re
+    code = re.search(r"ICB-[^<\s]+", acc).group(0)
+    key = code.rsplit("-", 1)[1]
+    code = f"ICB-192.168.0.10-5100-{key}"
+    assert sc.get("/work/sync/db", environ_base=STAFF).status_code == 403  # 코드 모르면 못 받음
+    monkeypatch.setattr(wlsync, "_get", fake_get)
+    monkeypatch.setattr(wlsync, "_cache_dir", lambda: str(tmp_path / "cache"))
+    (tmp_path / "cache").mkdir()
+    bad = client.post("/works/setup/folder", data={"folder": "http://192.168.0.10:5100/work/", "auto": "1"},
+                      follow_redirects=True).get_data(as_text=True)
+    assert "연결 코드" in bad
+    page = client.post("/works/setup/folder", data={"folder": code, "auto": "1"},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "연결됐어요" in page and "서버 PC에 연결됨" in page
+    a = _conn(app.config["DATABASE"])
+    assert a.execute("SELECT value FROM settings WHERE key = 'worklog_folder'").fetchone()[0] == f"http://192.168.0.10:5100#{key}"
+    assert code in page
+    assert wlsync.auto_sync_once(a) is not None
+    assert a.execute("SELECT COUNT(*) FROM work_logs WHERE job_name = '주소로가져오기'").fetchone()[0] == 1
+    assert a.execute("SELECT COUNT(*) FROM wl_shipments").fetchone()[0] == 1
+    n = len([c for c in calls if c.endswith("/work/sync/db")])
+    wlsync.auto_sync_once(a)  # 바뀐 게 없으면 다시 받지 않는다
+    assert len([c for c in calls if c.endswith("/work/sync/db")]) == n
+    # 관리자 프로그램에는 사본 주소가 없다
+    assert client.get("/work/sync/db").status_code == 404

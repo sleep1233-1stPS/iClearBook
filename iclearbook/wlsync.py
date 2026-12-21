@@ -1,6 +1,7 @@
 """작업일지 서버 폴더 ↔ 관리자 장부 맞추기.
 
-구성: 직원 PC 여러 대 → 서버 PC의 '작업일지 전용 프로그램'(run.py --worklog) → 서버 공유 폴더의 작업일지 파일.
+구성: 직원 PC 여러 대 → 서버 PC의 '작업일지 전용 프로그램'(run.py --worklog) → 서버 PC 폴더의 작업일지 파일.
+관리자 PC는 그 파일을 공유 폴더 경로(\\서버PC\공유)로 읽거나, 서버 주소(http://IP:5100)로 사본을 받아 읽는다.
 관리자 PC의 iClearBook 은 장부·ERP 를 갖고, 작업일지는
 - 가져오기: 폴더의 작업일지 파일을 읽기 전용으로 열어, 이미 받은 것과 비교해 새로 생기거나 바뀌거나 지워진 것만 반영
 - 관리자 PC는 폴더에 아무것도 보내지 않는다 (사용자 결정). 직원·거래처 목록은 작업일지 프로그램 설정에서 관리.
@@ -33,12 +34,98 @@ def folder_of(db):
     return (db.execute("SELECT value FROM settings WHERE key = 'worklog_folder'").fetchone() or [""])[0].strip()
 
 
+# ---------- 서버 PC 주소로 가져오기 (사용자 요청 2026-12-21) ----------
+# 서버 PC가 작업일지를 공유 폴더가 아니라 자기 PC 폴더에 둘 때: '폴더' 칸에 서버 PC의 연결 코드(ICB-IP-포트-비밀)를 넣으면
+# 직원 PC처럼 사내 네트워크로 서버 작업일지 프로그램에서 파일 사본을 받아 와서(읽기만) 비교한다.
+
+def is_url(folder):
+    return str(folder or "").strip().lower().startswith(("http://", "https://"))
+
+
+def parse_code(text):
+    """서버 PC의 '관리자 PC 연결 코드' ICB-192.168.0.10-5100-K7Q2M9AB → 'http://192.168.0.10:5100#K7Q2M9AB'.
+    설정에는 이 모양으로 저장한다 (# 뒤 = 연결 코드 비밀 부분, 요청 머리글로만 보냄). 코드가 아니면 ''."""
+    import re
+    m = re.fullmatch(r"\s*ICB-([A-Za-z0-9._\-]+?)-(\d{2,5})-([A-Za-z0-9]{6,32})\s*", str(text or ""))
+    return f"http://{m.group(1)}:{m.group(2)}#{m.group(3).upper()}" if m else ""
+
+
+def server_base(url):
+    """http://192.168.0.10:5100/work/#KEY 처럼 넣어도 서버 주소만 남긴다."""
+    from urllib.parse import urlsplit
+    u = urlsplit(url.strip())
+    return f"{u.scheme}://{u.netloc}"
+
+
+def to_code(url):
+    """저장된 'http://IP:포트#비밀' → 화면에 보일 연결 코드 ICB-IP-포트-비밀."""
+    from urllib.parse import urlsplit
+    u = urlsplit(url)
+    return f"ICB-{u.hostname}-{u.port}-{_code_key(url)}"
+
+
+def _code_key(url):
+    return url.split("#", 1)[1] if "#" in url else ""
+
+
+def _cache_dir():
+    import tempfile
+    d = os.path.join(tempfile.gettempdir(), "iclearbook_worklog_cache")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _get(url, key="", timeout=15):
+    import urllib.error
+    import urllib.request
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # 사내 주소는 프록시를 거치지 않게
+    req = urllib.request.Request(url, headers={"X-ICB-Key": key})
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            return r.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code == 403:
+            raise PermissionError("연결 코드가 맞지 않습니다. 서버 PC의 '관리자 PC 연결 코드'를 다시 넣어 주세요") from None
+        if exc.code == 404:
+            raise FileNotFoundError("서버 PC 작업일지 프로그램이 옛 버전입니다. 서버 PC를 먼저 업데이트해 주세요") from None
+        raise
+
+
+def remote_stamp(url):
+    """서버 작업일지 파일이 바뀌었는지 보는 값 (바뀐 시각·크기)."""
+    return _get(server_base(url) + "/work/sync/stamp", key=_code_key(url), timeout=8).decode().strip()
+
+
+_FETCHED = {}
+
+
+def fetch(url):
+    """서버 작업일지 파일 사본을 받아 임시 폴더에 둔다 (바뀌었을 때만 새로 받음). 사본이 있는 폴더를 돌려준다."""
+    base = server_base(url)
+    stamp = remote_stamp(url)
+    path = os.path.join(_cache_dir(), DB_FILE)
+    if _FETCHED.get(base) != stamp or not os.path.exists(path):
+        data = _get(base + "/work/sync/db", key=_code_key(url), timeout=120)
+        if not data.startswith(b"SQLite format 3"):
+            raise ValueError("서버에서 받은 파일이 작업일지 파일이 아닙니다")
+        tmp = path + ".part"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+        _FETCHED[base] = stamp
+    return _cache_dir()
+
+
 def db_path(folder):
+    if is_url(folder):
+        return os.path.join(_cache_dir(), DB_FILE)
     return os.path.join(folder, DB_FILE)
 
 
 def open_folder_ro(folder):
-    """폴더의 작업일지 파일을 읽기 전용으로 연다 (없으면 None)."""
+    """폴더의 작업일지 파일을 읽기 전용으로 연다 (없으면 None). 서버 주소면 사본을 받아서 연다."""
+    if is_url(folder):
+        fetch(folder)
     path = db_path(folder)
     if not folder or not os.path.exists(path):
         return None
@@ -226,6 +313,11 @@ def auto_on(db):
 
 
 def _file_stamp(folder):
+    if is_url(folder):
+        try:
+            return remote_stamp(folder)
+        except Exception:
+            return None
     try:
         st = os.stat(db_path(folder))
         return (st.st_mtime, st.st_size)
@@ -236,7 +328,11 @@ def _file_stamp(folder):
 def auto_sync_once(db):
     """한 번 비교해서 바뀐 것만 반영한다. (반영 건수, 명세서 때문에 그대로 둔 건수) 또는 None(폴더 없음·꺼짐)."""
     folder = folder_of(db)
-    if not folder or not auto_on(db) or not os.path.exists(db_path(folder)):
+    if not folder or not auto_on(db):
+        return None
+    if is_url(folder):
+        fetch(folder)  # 서버가 꺼져 있으면 오류 → auto_loop 가 기록하고 다음에 다시
+    elif not os.path.exists(db_path(folder)):
         return None
     diff = compare(db, folder)
     n = {"new": 0, "changed": 0, "deleted": 0}
