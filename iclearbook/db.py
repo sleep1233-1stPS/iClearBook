@@ -309,6 +309,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 # 이미 만들어진 DB 파일에 나중에 추가된 열 (프로그램을 업데이트해도 기존 데이터가 그대로 쓰이도록)
 ADDED_COLUMNS = [
+    ("statement_lines", "ship_key", "TEXT DEFAULT ''"),     # 택배비 줄: 어느 택배 이력에서 왔는지 (두 번 청구 안 하게)
     ("wl_contacts", "meta", "TEXT DEFAULT ''"),              # 택배·연락처 표 꾸밈(수식·색), 표로 입력과 같은 모양
     ("wl_shipments", "meta", "TEXT DEFAULT ''"),
     ("clients", "payer_names", "TEXT DEFAULT ''"),          # 통장에 찍히는 입금자명 (쉼표로 여러 개)

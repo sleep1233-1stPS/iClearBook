@@ -180,3 +180,22 @@ def test_move_keeps_flags_but_save_clears(client, app, tmp_path):
     client.post("/statements/2/save", data=base)
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM statement_lines WHERE statement_id = 2 AND flag != ''").fetchone()[0] == 0
+
+
+def test_shipping_fee_lines_prepaid_only(client, app):
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO clients (name) VALUES ('가나상사')")
+        rows = [("2026-11-02", "가나상사", "선불", "", "4000", "가나상사"),
+                ("2026-11-03", "가나상사", "착불", "", "5000", "가나상사"),
+                ("2026-11-04", "가나상사", "선불", "서비스", "4000", "가나상사"),
+                ("2026-11-05", "가나상사", "선불", "", "", "라마상회"),
+                ("2026-11-06", "모르는곳", "선불", "", "4000", "모르는곳")]
+        db.executemany("INSERT INTO wl_shipments (ship_date, client_name, pay, charge, fee, receiver) VALUES (?,?,?,?,?,?)", rows)
+        db.commit()
+        r = stm.generate_for_month(db, "2026-11")
+        assert r["ships"] == 2 and r["ship_unknown"] == ["모르는곳"]
+        lines = db.execute("SELECT item_name, spec, unit, qty, unit_price, flag FROM statement_lines ORDER BY sort_order").fetchall()
+        assert [tuple(l)[:5] for l in lines] == [("11/2-택배비", "", "건", 1, 4000), ("11/5-택배비", "라마상회", "건", 1, 0)]
+        assert lines[1]["flag"].startswith("택배비 금액이 비어")
+        assert stm.generate_for_month(db, "2026-11")["ships"] == 0  # 두 번 청구 안 함

@@ -1057,10 +1057,14 @@ def statements_generate():
         flash("월을 골라 주세요.", "error")
         return redirect(url_for("main.statements"))
     r = stm.generate_for_month(get_db(), month, include_service=bool(request.form.get("include_service")))
-    if r["works"] == 0:
+    if r["works"] == 0 and not r.get("ships"):
         flash("명세서에 새로 넣을 작업이 없습니다.")
     else:
-        flash(f"작업 {r['works']}건으로 명세서 줄 {r['lines']}개를 만들었습니다 (새 명세서 {r['statements']}장).")
+        flash(f"작업 {r['works']}건" + (f"·택배비 {r['ships']}건" if r.get("ships") else "")
+              + f"으로 명세서 줄 {r['lines']}개를 만들었습니다 (새 명세서 {r['statements']}장).")
+    if r.get("ship_unknown"):
+        flash("택배비를 넣지 못한 거래처(장부 거래처 이름과 다름): " + ", ".join(r["ship_unknown"][:10])
+              + " — 거래처 이름을 맞춘 뒤 다시 만들면 들어갑니다.", "error")
     return redirect(url_for("main.statements", month=month))
 
 

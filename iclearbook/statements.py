@@ -109,6 +109,54 @@ def guess_lines(work, presets):
     return lines
 
 
+# ---------- 택배비 청구 (사용자 요청 2026-12-21) ----------
+# 택배 이력(서버 작업일지에서 가져온 wl_shipments)의 택배비를 그 달 거래처 명세서에 "12/2-택배비" 줄로 넣는다.
+# 입력이 '서비스'(회사 자부담)면 빼고, 설정 ship_bill: prepaid(기본, 선불만, 사용자 선택) / all(선불·착불) / off(안 넣음).
+# 택배비 칸이 비어 있는 선불 줄도 금액 0 으로 넣고 '금액을 넣어 주세요' 표시 (사용자 요청: 일단 들어가게, 나중에 고침).
+
+def ship_bill_mode(db):
+    row = db.execute("SELECT value FROM settings WHERE key = 'ship_bill'").fetchone()
+    return row[0] if row and row[0] in ("prepaid", "all", "off") else "prepaid"
+
+
+def _fee(v):
+    t = re.sub(r"[,\s원]", "", str(v or ""))
+    try:
+        return int(round(float(t)))
+    except ValueError:
+        return 0
+
+
+def ship_key(r):
+    return f"{r['id']}|{r['ship_date']}|{r['client_name']}"
+
+
+def billable_shipments(db, month):
+    """이 달에 청구할 택배 줄: [(client_id, 행, 금액)]. 거래처 이름이 장부 거래처와 같아야 한다."""
+    mode = ship_bill_mode(db)
+    have = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'wl_shipments'")}
+    if mode == "off" or not have:
+        return [], []
+    start, end = month_range(month)
+    done = {r[0] for r in db.execute("SELECT ship_key FROM statement_lines WHERE COALESCE(ship_key, '') != ''")}
+    clients = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM clients")}
+    out, unknown = [], []
+    for r in db.execute("SELECT * FROM wl_shipments WHERE ship_date BETWEEN ? AND ? ORDER BY ship_date, id", (start, end)):
+        fee = _fee(r["fee"])
+        if (r["charge"] or "").strip() == "서비스" or ship_key(r) in done:
+            continue
+        if fee <= 0 and mode == "all" and (r["pay"] or "").strip() != "선불":
+            continue  # 착불인데 금액도 없으면 넣지 않음
+        if mode == "prepaid" and (r["pay"] or "").strip() != "선불":
+            continue
+        cid = clients.get((r["client_name"] or "").strip())
+        if cid is None:
+            unknown.append(r["client_name"] or "(거래처 없음)")
+            continue
+        out.append((cid, r, fee))
+    return out, unknown
+
+
 def generate_for_month(db, month, include_service=False, today=None):
     """해당 월에 아직 명세서에 들어가지 않은 작업을 거래처별 '대기' 명세서로 만든다.
 
@@ -131,6 +179,11 @@ def generate_for_month(db, month, include_service=False, today=None):
     by_client = {}
     for w in works:
         by_client.setdefault(w["client_id"], []).append(w)
+    ships, unknown = billable_shipments(db, month)
+    ship_by = {}
+    for cid, r, fee in ships:
+        ship_by.setdefault(cid, []).append((r, fee))
+        by_client.setdefault(cid, [])
     for client_id, items in by_client.items():
         st = db.execute(
             "SELECT id FROM statements WHERE client_id = ? AND period_start = ? AND period_end = ? AND status = '대기'",
@@ -161,8 +214,22 @@ def generate_for_month(db, month, include_service=False, today=None):
                      line["qty"], line["unit_price"], line["flag"], order),
                 )
                 added += 1
+        for r, fee in ship_by.get(client_id, []):
+            order += 1
+            d = r["ship_date"]
+            name = f"{int(d[5:7])}/{int(d[8:10])}-택배비" if len(d) == 10 else "택배비"
+            spec = r["receiver"] if r["receiver"] and r["receiver"] != r["client_name"] else ""
+            db.execute(
+                """INSERT INTO statement_lines
+                   (statement_id, item_name, spec, unit, qty, unit_price, flag, sort_order, ship_key)
+                   VALUES (?, ?, ?, '건', 1, ?, ?, ?, ?)""",
+                (sid, name, spec, fee, "" if fee > 0 else "택배비 금액이 비어 있습니다: 단가에 금액을 넣어 주세요",
+                 order, ship_key(r)),
+            )
+            added += 1
     db.commit()
-    return {"statements": made, "lines": added, "works": len(works)}
+    return {"statements": made, "lines": added, "works": len(works), "ships": len(ships),
+            "ship_unknown": sorted(set(unknown))}
 
 
 def load(db, sid):
