@@ -1,6 +1,42 @@
 {% extends "work_base.html" %}
-{% block title %}작업 목록{% endblock %}
-{% block main_class %} wide{% endblock %}
+{% block title %}작업 목록<script>
+  (function () {  // 완료 버튼을 눌러도 보던 자리 그대로 (다시 그린 뒤 스크롤 위치를 되돌리고 그 줄을 잠깐 표시)
+    var KEY = 'work-list-pos';
+    document.querySelectorAll('form[action*="/done/"]').forEach(function (f) {
+      f.addEventListener('submit', function () {
+        var tr = f.closest('tr');
+        try { sessionStorage.setItem(KEY, JSON.stringify({ y: window.scrollY, path: location.pathname + location.search, row: tr ? tr.dataset.id : '' })); } catch (e) {}
+      });
+    });
+    var saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (e) {}
+    if (saved && saved.path === location.pathname + location.search) {
+      window.scrollTo(0, saved.y);
+      var tr = saved.row && document.querySelector('tr[data-id="' + saved.row + '"]');
+      if (tr) { tr.classList.add('just-done'); setTimeout(function () { tr.classList.remove('just-done'); }, 1500); }
+    }
+  })();
+</script>
+{% endblock %}
+{% block main_class %} wide<script>
+  (function () {  // 완료 버튼을 눌러도 보던 자리 그대로 (다시 그린 뒤 스크롤 위치를 되돌리고 그 줄을 잠깐 표시)
+    var KEY = 'work-list-pos';
+    document.querySelectorAll('form[action*="/done/"]').forEach(function (f) {
+      f.addEventListener('submit', function () {
+        var tr = f.closest('tr');
+        try { sessionStorage.setItem(KEY, JSON.stringify({ y: window.scrollY, path: location.pathname + location.search, row: tr ? tr.dataset.id : '' })); } catch (e) {}
+      });
+    });
+    var saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (e) {}
+    if (saved && saved.path === location.pathname + location.search) {
+      window.scrollTo(0, saved.y);
+      var tr = saved.row && document.querySelector('tr[data-id="' + saved.row + '"]');
+      if (tr) { tr.classList.add('just-done'); setTimeout(function () { tr.classList.remove('just-done'); }, 1500); }
+    }
+  })();
+</script>
+{% endblock %}
 {% block content %}
 <div class="head-row">
   <h1>작업 목록 {% if q %}<span class="muted small">'{{ q }}' 찾기 (모든 달)</span>{% elif month != 'all' %}<span class="muted small">{{ month[:4] }}년 {{ month[5:] | int }}월</span>{% endif %}</h1>
@@ -34,7 +70,7 @@
       <th>장비 · 호기 · 프로파일</th><th>원자재</th><th>원단</th><th>진행</th><th></th></tr>
   {% for w in works %}
   {% set editable = w.source_file == program and not w.locked %}
-  <tr class="{{ 'service' if w.sample or w.ledger_status == '서비스' }} {{ 'old-row' if w.source_file != program }}">
+  <tr data-id="{{ w.id }}" class="{{ 'service' if w.sample or w.ledger_status == '서비스' }} {{ 'old-row' if w.source_file != program }}">
     <td class="muted">{{ w.source_no if w.source_file == program else '엑셀' }}</td>
     <td>{{ (w.work_date or '')[5:] | replace('-', '/') }}</td>
     <td>{{ w.client_name }}</td>
@@ -66,4 +102,22 @@
 </table>
 </div>
 <p class="muted small">회색 줄은 예전 엑셀 작업일지에서 불러온 작업(보기만 가능)입니다. 빨간 줄은 샘플·테스트입니다. 🔒 는 거래명세서에 들어가 수정할 수 없는 작업입니다.</p>
+<script>
+  (function () {  // 완료 버튼을 눌러도 보던 자리 그대로 (다시 그린 뒤 스크롤 위치를 되돌리고 그 줄을 잠깐 표시)
+    var KEY = 'work-list-pos';
+    document.querySelectorAll('form[action*="/done/"]').forEach(function (f) {
+      f.addEventListener('submit', function () {
+        var tr = f.closest('tr');
+        try { sessionStorage.setItem(KEY, JSON.stringify({ y: window.scrollY, path: location.pathname + location.search, row: tr ? tr.dataset.id : '' })); } catch (e) {}
+      });
+    });
+    var saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (e) {}
+    if (saved && saved.path === location.pathname + location.search) {
+      window.scrollTo(0, saved.y);
+      var tr = saved.row && document.querySelector('tr[data-id="' + saved.row + '"]');
+      if (tr) { tr.classList.add('just-done'); setTimeout(function () { tr.classList.remove('just-done'); }, 1500); }
+    }
+  })();
+</script>
 {% endblock %}

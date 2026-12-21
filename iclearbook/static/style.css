@@ -669,3 +669,14 @@ body.sheet-body .sheet-zoom { min-width: 3.2em; text-align: right; cursor: point
 .trouble details[open] summary { border-bottom: 1px solid #e5e9ef; }
 .trouble details > :not(summary) { margin-left: 16px; margin-right: 16px; }
 .trouble details > p { margin-top: 10px; margin-bottom: 12px; }
+.grid tr.just-done td { background: #fff4c2 !important; transition: background .3s; }
+/* 택배 이력·거래처 연락처 (minisheet.js) */
+.sheet.ms thead th { position: sticky; top: 0; z-index: 3; }
+.sheet.ms thead th.rh { left: 0; z-index: 4; width: 40px; }
+.sheet.ms td.num input { text-align: right; }
+.sheet.ms td.auto input { color: #6b7685; background: #f6f8fa; }
+.sheet.ms td input:focus { box-shadow: inset 0 0 0 2px #2563c9; background: #fff; }
+.sheet.ms tr.dirty th.rh { background: #fff4c2; }
+.sheet.ms tr.del td input { text-decoration: line-through; color: #b42318; background: #fdecea; }
+.sheet.ms td.ms-x { text-align: center; }
+.sheet.ms td.ms-x button { border: 0; background: none; color: #b42318; cursor: pointer; font-size: 13px; padding: 0 6px; }

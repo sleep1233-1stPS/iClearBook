@@ -372,6 +372,8 @@ def init_db(path):
     conn.executescript(SCHEMA)
     from .groupware import SCHEMA as GW_SCHEMA
     conn.executescript(GW_SCHEMA)
+    from .shipping import SCHEMA as SHIP_SCHEMA
+    conn.executescript(SHIP_SCHEMA)  # 작업일지 › 거래처 연락처·택배 이력
     for table, column, decl in ADDED_COLUMNS:
         cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
         if column not in cols:

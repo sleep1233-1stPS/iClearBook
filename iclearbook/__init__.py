@@ -48,6 +48,7 @@ def create_app(test_config=None):
     app.register_blueprint(gw_bp)
     from .hr import bp as hr_bp
     app.register_blueprint(hr_bp)
+    from . import shipping  # noqa: F401  거래처 연락처·택배 이력 라우트를 작업일지 블루프린트에 붙인다
     from .work_views import admin as wl_bp, bp as work_bp, guard, guard_worklog
     app.register_blueprint(work_bp)
     app.register_blueprint(wl_bp)
