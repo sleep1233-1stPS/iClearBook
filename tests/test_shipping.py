@@ -79,3 +79,20 @@ def test_excel_upload_and_download(client):
     ws = openpyxl.load_workbook(io.BytesIO(x.data)).active
     assert [c.value for c in ws[1]][:3] == ["No.", "출고일", "거래처명"] and ws["C2"].value == "가나상사"
     assert client.get("/work/contacts/excel").status_code == 200
+
+
+def test_meta_colors_and_formula_saved(client):
+    meta = {"fx": {"fee": "=4000+500", "qty": "bad"}, "bg": {"_row": "#fff2a8", "nope": "#000000"},
+            "fg": {"pay": "#d00000", "fee": "red;x"}}
+    r = client.post("/work/ship/save", json={"month": "2026-01", "rows": [
+        {"ship_date": "2026-01-03", "client_name": "가나상사", "fee": "4500", "pay": "선불", "meta": meta}]}).get_json()
+    m = r["rows"][0]["meta"]
+    assert m["fx"].get("fee") == "=4000+500" and "qty" not in m["fx"]
+    assert m["bg"] == {"_row": "#fff2a8"} and m["fg"] == {"pay": "#d00000"}
+    rid = r["rows"][0]["id"]
+    r = client.post("/work/ship/save", json={"month": "2026-01", "rows": [
+        {"id": rid, "ship_date": "2026-01-03", "client_name": "가나상사", "fee": "4500", "pay": "선불", "meta": {}}]}).get_json()
+    assert not r["rows"][0]["meta"].get("bg")
+    r = client.post("/work/contacts/save", json={"rows": [
+        {"name": "다라상회", "meta": {"bg": {"phone": "#cfe3ff"}}}]}).get_json()
+    assert r["rows"][0]["meta"]["bg"] == {"phone": "#cfe3ff"}

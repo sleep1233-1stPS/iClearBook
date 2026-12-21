@@ -16,7 +16,7 @@ import openpyxl
 from flask import flash, jsonify, redirect, render_template, request, send_file, url_for
 
 from .db import get_db
-from .work_views import bp
+from .work_views import _COLOR, _FX, _load_meta, bp
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS wl_contacts (
@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS wl_contacts (
     note TEXT DEFAULT '',
     courier TEXT DEFAULT '',
     pay TEXT DEFAULT '',
+    meta TEXT DEFAULT '',
     updated_at TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS wl_shipments (
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS wl_shipments (
     memo_date TEXT DEFAULT '',
     packing TEXT DEFAULT '',
     fee TEXT DEFAULT '',
+    meta TEXT DEFAULT '',
     updated_at TEXT DEFAULT ''
 );
 """
@@ -114,6 +116,23 @@ def ledger_text(r):
     return f"{d} - 택배{r.get('pay') or ''} - {who}"
 
 
+def clean_meta(kind, m):
+    """표 꾸밈 정보(표로 입력과 같음): fx 칸별 수식, bg/fg 칸별 또는 줄 전체('_row') 색."""
+    import json
+    if not isinstance(m, dict):
+        return ""
+    keys = {f for f, *_ in TABLES[kind][1]}
+    out = {}
+    for part, ok in (("fx", _FX), ("bg", _COLOR), ("fg", _COLOR)):
+        d = m.get(part)
+        if isinstance(d, dict):
+            good = {k: v for k, v in d.items()
+                    if (k in keys or (part != "fx" and k == "_row")) and isinstance(v, str) and ok.fullmatch(v)}
+            if good:
+                out[part] = good
+    return json.dumps(out, ensure_ascii=False) if out else ""
+
+
 def _clean(kind, field, value):
     value = str(value if value is not None else "").strip()
     if field in ("courier",):
@@ -141,6 +160,7 @@ def _rows(db, kind, month=""):
     for r in rs:
         d = {f: (r[f] if f in r.keys() else "") or "" for f, *_ in cols if f != "ledger"}
         d["id"] = r["id"]
+        d["meta"] = _load_meta(r["meta"] if "meta" in r.keys() else "")
         if kind == "ship":
             d["ledger"] = ledger_text(d)
         out.append(d)
@@ -207,6 +227,7 @@ def _save(kind):
     for r in data.get("rows") or []:
         vals = {f: _clean(kind, f, r.get(f)) for f in fields}
         rid = r.get("id")
+        meta = clean_meta(kind, r.get("meta"))
         if not any(vals.values()):
             if rid:  # 내용을 다 지운 줄 = 지우기
                 db.execute(f"DELETE FROM {table} WHERE id = ?", (rid,))
@@ -215,10 +236,11 @@ def _save(kind):
             vals["receiver"] = vals["client_name"]
         if rid:
             sets = ", ".join(f"{f} = :{f}" for f in fields)
-            db.execute(f"UPDATE {table} SET {sets}, updated_at = :t WHERE id = :id", {**vals, "t": now, "id": rid})
+            db.execute(f"UPDATE {table} SET {sets}, meta = :meta, updated_at = :t WHERE id = :id",
+                       {**vals, "meta": meta, "t": now, "id": rid})
         else:
-            db.execute(f"INSERT INTO {table} ({', '.join(fields)}, updated_at) "
-                       f"VALUES ({', '.join(':' + f for f in fields)}, :t)", {**vals, "t": now})
+            db.execute(f"INSERT INTO {table} ({', '.join(fields)}, meta, updated_at) "
+                       f"VALUES ({', '.join(':' + f for f in fields)}, :meta, :t)", {**vals, "meta": meta, "t": now})
         saved += 1
     deleted = [int(i) for i in data.get("deleted") or [] if str(i).isdigit()]
     if deleted:
