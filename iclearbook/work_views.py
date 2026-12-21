@@ -674,6 +674,24 @@ def launcher():
         '"%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" '
         '"%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" '
         '"%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe") do if not defined B if exist %%P set "B=%%~P"',
+        # 작업일지 표의 폴더 경로(\\서버\공유\...)를 눌러 탐색기로 열 수 있게 'iclearbook-open:' 을 이 PC에 등록한다.
+        # 경로는 16진수로 넘어오고, 폴더일 때만 탐색기로 연다(파일 실행 안 함). 관리자 권한 필요 없음(HKCU).
+        'set "D=%APPDATA%\\iClearBook"',
+        'if not exist "%D%" mkdir "%D%"',
+        'set "V=%D%\\openfolder.vbs"',
+        '> "%V%" echo On Error Resume Next',
+        '>> "%V%" echo Set a = WScript.Arguments',
+        '>> "%V%" echo If a.Count = 0 Then WScript.Quit',
+        '>> "%V%" echo u = Mid(a(0), InStr(a(0), ":") + 1)',
+        '>> "%V%" echo p = ""',
+        '>> "%V%" echo For k = 1 To Len(u) - 3 Step 4',
+        '>> "%V%" echo p = p + ChrW(CLng("&H" + Mid(u, k, 4)))',
+        '>> "%V%" echo Next',
+        '>> "%V%" echo Set f = CreateObject("Scripting.FileSystemObject")',
+        '>> "%V%" echo If f.FolderExists(p) Then CreateObject("Shell.Application").Explore p',
+        'reg add "HKCU\\Software\\Classes\\iclearbook-open" /ve /d "URL:iClearBook folder" /f >nul',
+        'reg add "HKCU\\Software\\Classes\\iclearbook-open" /v "URL Protocol" /d "" /f >nul',
+        'reg add "HKCU\\Software\\Classes\\iclearbook-open\\shell\\open\\command" /ve /d "wscript.exe \\"%V%\\" \\"%%1\\"" /f >nul',
         'if defined B (start "" "%B%" --app=%URL% --window-size=1400,900) else (start "" "%URL%")',
         "",
     ])

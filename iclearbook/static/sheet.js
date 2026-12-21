@@ -205,6 +205,22 @@
       inp.value = r.vals[f];
     }
   });
+  // ---------- 폴더 경로 열기 ----------
+  // \\서버\공유\폴더 나 D:\작업\... 를 적은 칸은 📂 를 누르면 탐색기로 연다.
+  // 브라우저는 웹 화면에서 폴더를 직접 못 열어서, 직원 PC에 작업일지.bat 을 한 번 실행하면 등록되는 'iclearbook-open:' 으로 연다.
+  function isPath(v) { return /^(\\\\[^\\\s]+\\|[A-Za-z]:\\)/.test(String(v || '').trim()); }
+  function openFolder(p) {
+    p = String(p || '').trim();
+    if (!isPath(p)) { say('이 칸에는 폴더 경로가 없습니다.', 'warn'); return; }
+    const ta = document.createElement('textarea');  // 안 열리면 탐색기 주소창에 붙여넣을 수 있게 복사해 둔다
+    ta.value = p; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* 복사 못 해도 열기는 시도 */ }
+    ta.remove();
+    let hex = '';
+    for (let i = 0; i < p.length; i++) hex += p.charCodeAt(i).toString(16).padStart(4, '0');
+    location.href = 'iclearbook-open:' + hex;
+    say('폴더를 여는 중입니다. 안 열리면 작업일지.bat 을 새로 받아 한 번 실행하세요. 경로는 복사해 두었습니다 (탐색기 주소창에 Ctrl+V).');
+  }
   // ---------- 수식·색 (칸별 또는 줄 전체) ----------
   function setMeta(r, m) {
     m = m || {};
@@ -275,6 +291,7 @@
       const td = r.inputs[ci].parentElement, v = String(r.vals[c.f] || '').trim();
       td.classList.remove('bad', 'err', 'pend');
       td.removeAttribute('title');
+      td.classList.toggle('path', isPath(v));
       if (!v || c.ro) return;
       if (c.type === 'date' && !isoDate(v)) { td.classList.add('err'); td.title = '날짜로 읽을 수 없습니다'; return; }
       if (c.type === 'num' && !numOk(v)) { td.classList.add('err'); td.title = '숫자가 아닙니다'; return; }
@@ -435,6 +452,8 @@
     if (inp.tagName === 'INPUT' && !editMode && !multi()) inp.select();
     const td = inp.closest && inp.closest('td.lst');
     if (td && e.clientX > td.getBoundingClientRect().right - 20) ddOpen(true);  // 칸 오른쪽 ▾ 누르면 목록
+    const pt = inp.closest && inp.closest('td.path');  // 폴더 경로 칸: 오른쪽 📂 를 누르거나 Ctrl+클릭하면 폴더 열기
+    if (pt && (e.ctrlKey || e.clientX > pt.getBoundingClientRect().right - 22)) openFolder(inp.value);
   });
   document.addEventListener('mousedown', e => { if (dd.open && !ddBox.contains(e.target)) ddClose(); });
   document.getElementById('sheet-wrap').addEventListener('scroll', ddClose);
@@ -1019,6 +1038,7 @@
       catch (err) { say('붙여넣기는 키보드 Ctrl+V 를 눌러 주세요 (브라우저가 메뉴 붙여넣기를 막아요).', 'warn'); }
     }],
     ['위 칸 내려 채우기', 'Ctrl+D', () => fillDown()],
+    ['폴더 열기', 'Ctrl+클릭', () => openFolder(cellInput(sel.cr, sel.cc).value)],
     null,
     ['바탕 색', 'palette:bg'],
     ['글자 색', 'palette:fg'],

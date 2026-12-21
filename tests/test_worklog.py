@@ -337,3 +337,11 @@ def test_sheet_keeps_formula_and_colors(client):
     page = client.get("/work/sheet?month=2026-12").get_data(as_text=True)
     data = json.loads(re.search(r'id="sheet-data"[^>]*>(.*?)</script>', page, re.S).group(1))
     assert data["rows"][0]["meta"]["fx"] == {"work_qty": "=55+12"}
+
+
+def test_launcher_registers_folder_opener(client):
+    """작업일지.bat 이 폴더 열기(iclearbook-open:)를 이 PC 사용자 영역에 등록한다. 폴더일 때만 탐색기로 연다."""
+    bat = client.get("/works/setup/access/launcher?ip=10.0.0.5").data.decode("ascii")
+    assert "HKCU\\Software\\Classes\\iclearbook-open" in bat and '"URL Protocol"' in bat
+    assert "FolderExists(p) Then CreateObject(\"Shell.Application\").Explore p" in bat
+    assert '"&H"' in bat and "\r\n" in bat

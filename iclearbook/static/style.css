@@ -656,3 +656,6 @@ body.sheet-body .sheet-zoom { min-width: 3.2em; text-align: right; cursor: point
 .sheet-menu .mi-pal .sw.none { background: linear-gradient(to top right, #fff 45%, #d00 47%, #d00 53%, #fff 55%) !important; }
 .upd-adv { max-width: 820px; margin-top: 8px; } .upd-adv summary { cursor: pointer; margin-bottom: 8px; }
 .browser-pick { display: flex; gap: 18px; flex-wrap: wrap; margin: 6px 0 10px; }
+.sheet td.path input { color: #1f4fd1; text-decoration: underline; padding-right: 20px; }
+.sheet td.path::after { content: '📂'; position: absolute; right: 3px; top: 50%; transform: translateY(-50%); font-size: 12px; cursor: pointer; }
+.sheet td.path input { cursor: text; }
