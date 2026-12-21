@@ -18,14 +18,38 @@
     });
   }
 
+  // 표로 입력과 같은 틀: 열 머리(A, B, C…) + 제목 줄, 줄 머리(1, 2, 3…), Ctrl+휠 확대·축소, Enter 방향
+  // 화면 폭에 맞춰 늘고 준다: 긴 글 칸(주소·기타·거래처 등)이 남는 폭을 나눠 갖고, 좁으면 가로 스크롤
+  const GROW = M.kind === 'ship' ? ['client_name', 'receiver', 'ledger', 'packing'] : ['name', 'address', 'note'];
+  const letter = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + i % 26);
+  let zoom = Math.min(2, Math.max(0.5, +localStorage.getItem('sheet-zoom') || 1));
   function head() {
-    const tr = document.createElement('tr');
-    // 화면 폭에 맞춰 늘고 준다: 긴 글 칸(주소·기타·거래처 등)이 남는 폭을 나눠 갖고, 좁으면 가로 스크롤
-    const GROW = M.kind === 'ship' ? ['client_name', 'receiver', 'ledger', 'packing'] : ['name', 'address', 'note'];
-    tr.innerHTML = '<th class="rh" style="width:40px">No.</th>' + COLS.map(c => `<th${GROW.includes(c.f) ? '' : ` style="width:${c.w}px"`}>${c.label}</th>`).join('') + '<th style="width:30px"></th>';
-    thead.appendChild(tr);
+    thead.innerHTML = '<tr class="letters"><th class="corner" rowspan="2"></th>' +
+      COLS.map((c, i) => `<th class="col-l" data-c="${i}">${letter(i)}</th>`).join('') + '<th class="col-x" rowspan="2"></th></tr>' +
+      '<tr class="labels">' + COLS.map((c, i) => `<th data-c="${i}">${c.label}</th>`).join('') + '</tr>';
+    setZoom(zoom);
+  }
+  function setZoom(z) {
+    zoom = Math.round(Math.min(2, Math.max(0.5, z)) * 10) / 10;
+    localStorage.setItem('sheet-zoom', zoom);
+    table.style.setProperty('--z', zoom);
+    const L = thead.rows[0].cells;
+    L[0].style.width = Math.round(40 * zoom) + 'px';
+    COLS.forEach((c, i) => { L[i + 1].style.width = GROW.includes(c.f) ? '' : Math.round(c.w * zoom) + 'px'; });
+    L[L.length - 1].style.width = Math.round(30 * zoom) + 'px';
     table.style.width = '100%';
-    table.style.minWidth = (40 + 30 + COLS.reduce((a, c) => a + c.w, 0)) + 'px';
+    table.style.minWidth = Math.round((70 + COLS.reduce((a, c) => a + c.w, 0)) * zoom) + 'px';
+    const zl = document.getElementById('ms-zoom'); if (zl) zl.textContent = Math.round(zoom * 100) + '%';
+    const top = thead.rows[0].getBoundingClientRect().height;
+    [...thead.rows[1].cells].forEach(th => { th.style.top = top + 'px'; });
+  }
+  window.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setZoom(zoom + (e.deltaY < 0 ? 0.1 : -0.1)); }, { passive: false });
+  document.addEventListener('keydown', e => { if (e.ctrlKey && e.key === '0') { e.preventDefault(); setZoom(1); } });
+  const zl = document.getElementById('ms-zoom'); if (zl) zl.addEventListener('click', () => setZoom(1));
+  const enterDir = document.getElementById('enter-dir');
+  if (enterDir) {
+    enterDir.value = localStorage.getItem('sheet-enter') || 'down';
+    enterDir.addEventListener('change', () => localStorage.setItem('sheet-enter', enterDir.value));
   }
 
   function ledger(v) {  // 예전 '장부입력' 글자 (자동)
@@ -47,7 +71,7 @@
       if (c.type === 'auto') { inp.readOnly = true; inp.tabIndex = -1; td.className = 'auto'; }
       if (c.type === 'num') td.className = 'num';
       if (LIST_OF[c.type]) inp.setAttribute('list', 'ms-dl-' + LIST_OF[c.type]);
-      inp.dataset.ci = ci;
+      inp.dataset.ci = ci; td.dataset.f = c.f; td.dataset.v = r.vals[c.f];
       inp.addEventListener('input', () => change(r, c.f, inp.value));
       inp.addEventListener('change', () => after(r, c.f));
       td.appendChild(inp); tr.appendChild(td); r.inputs.push(inp);
@@ -72,9 +96,10 @@
   }
   function set(r, f, v) {
     const ci = COLS.findIndex(c => c.f === f);
-    r.vals[f] = v; r.inputs[ci].value = v;
+    r.vals[f] = v; r.inputs[ci].value = v; r.inputs[ci].parentElement.dataset.v = v;
   }
   function change(r, f, v) {
+    const ci = COLS.findIndex(c => c.f === f); if (ci >= 0) r.inputs[ci].parentElement.dataset.v = v;
     r.vals[f] = v; r.dirty = true; r.tr.classList.add('dirty');
     if (M.kind === 'ship') set(r, 'ledger', ledger(r.vals));
     say(`저장 안 한 줄 ${rows.filter(x => x.dirty).length}개`);
@@ -98,21 +123,106 @@
   }
   function say(t, cls) { status.textContent = t; status.className = 'muted small ' + (cls || ''); }
 
-  // ---------- 키보드 ----------
+  // ---------- 고르기·키보드 (표로 입력과 같게: Shift+방향키·끌기로 범위, Ctrl+C 복사, Delete 지우기, Ctrl+D 내려 채우기) ----------
   const pos = inp => [rows.findIndex(r => r.tr === inp.closest('tr')), +inp.dataset.ci];
-  function focus(ri, ci) {
-    ri = Math.max(0, Math.min(rows.length - 1, ri)); ci = Math.max(0, Math.min(COLS.length - 1, ci));
-    while (COLS[ci].type === 'auto' && ci < COLS.length - 1) ci++;
-    const inp = rows[ri].inputs[ci]; inp.focus(); inp.select();
+  const sel = { ar: 0, ac: 0, fr: 0, fc: 0 };  // ar,ac = 시작(지금 칸), fr,fc = 끝
+  let painted = [];
+  const visRow = i => rows[i] && rows[i].tr.style.display !== 'none';
+  function paint() {
+    painted.forEach(td => td.classList.remove('sel', 'cur')); painted = [];
+    thead.querySelectorAll('.hsel').forEach(th => th.classList.remove('hsel'));
+    tbody.querySelectorAll('th.hsel').forEach(th => th.classList.remove('hsel'));
+    const [r1, r2] = [Math.min(sel.ar, sel.fr), Math.max(sel.ar, sel.fr)], [c1, c2] = [Math.min(sel.ac, sel.fc), Math.max(sel.ac, sel.fc)];
+    const many = r1 !== r2 || c1 !== c2;
+    for (let i = r1; i <= r2; i++) {
+      if (!visRow(i)) continue;
+      rows[i].tr.firstChild.classList.add('hsel');
+      for (let j = c1; j <= c2; j++) { const td = rows[i].inputs[j].parentElement; if (many) { td.classList.add('sel'); painted.push(td); } }
+    }
+    for (let j = c1; j <= c2; j++) thead.rows[0].cells[j + 1].classList.add('hsel');
+    const cur = rows[sel.ar].inputs[sel.ac].parentElement; cur.classList.add('cur'); painted.push(cur);
   }
+  function stepRow(ri, d) { let i = ri + d; while (i >= 0 && i < rows.length && !visRow(i)) i += d; return i < 0 || i >= rows.length ? ri : i; }
+  function focus(ri, ci, extend) {
+    ri = Math.max(0, Math.min(rows.length - 1, ri)); ci = Math.max(0, Math.min(COLS.length - 1, ci));
+    if (!extend) while (COLS[ci].type === 'auto' && ci < COLS.length - 1) ci++;
+    if (extend) { sel.fr = ri; sel.fc = ci; }
+    else { sel.ar = sel.fr = ri; sel.ac = sel.fc = ci; const inp = rows[ri].inputs[ci]; inp.focus({ preventScroll: false }); inp.select(); }
+    if (extend) rows[ri].inputs[ci].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    paint();
+  }
+  function range() {
+    const [r1, r2] = [Math.min(sel.ar, sel.fr), Math.max(sel.ar, sel.fr)], [c1, c2] = [Math.min(sel.ac, sel.fc), Math.max(sel.ac, sel.fc)];
+    const out = []; for (let i = r1; i <= r2; i++) if (visRow(i)) out.push(i);
+    return { rs: out, c1, c2 };
+  }
+  tbody.addEventListener('focusin', e => {
+    if (e.target.tagName !== 'INPUT' || dragging) return;
+    const [ri, ci] = pos(e.target);
+    if (ri !== sel.ar || ci !== sel.ac || sel.fr !== ri || sel.fc !== ci) { sel.ar = sel.fr = ri; sel.ac = sel.fc = ci; paint(); }
+  });
+  let dragging = false;
+  tbody.addEventListener('mousedown', e => {
+    const th = e.target.closest('th.rh');
+    if (th) {  // 줄 번호 = 줄 전체 고르기
+      e.preventDefault(); const ri = rows.findIndex(r => r.tr === th.parentElement);
+      if (e.shiftKey) { sel.fr = ri; } else { sel.ar = sel.fr = ri; rows[ri].inputs[0].focus(); }
+      sel.ac = 0; sel.fc = COLS.length - 1; paint(); return;
+    }
+    const inp = e.target.closest('td') && e.target.closest('td').querySelector('input');
+    if (!inp || e.button !== 0) return;
+    const [ri, ci] = pos(inp);
+    if (e.shiftKey) { e.preventDefault(); sel.fr = ri; sel.fc = ci; paint(); return; }
+    sel.ar = sel.fr = ri; sel.ac = sel.fc = ci; dragging = true; paint();
+  });
+  tbody.addEventListener('mouseover', e => {
+    if (!dragging || !(e.buttons & 1)) { dragging = false; return; }
+    const td = e.target.closest('td'); const inp = td && td.querySelector('input'); if (!inp) return;
+    const [ri, ci] = pos(inp); if (ri === sel.fr && ci === sel.fc) return;
+    sel.fr = ri; sel.fc = ci; paint();
+    if (ri !== sel.ar || ci !== sel.ac) document.getSelection().removeAllRanges();
+  });
+  document.addEventListener('mouseup', () => { dragging = false; });
   tbody.addEventListener('keydown', e => {
     const inp = e.target; if (inp.tagName !== 'INPUT') return;
-    const [ri, ci] = pos(inp);
-    if (e.key === 'Enter') { e.preventDefault(); if (ri === rows.length - 1) blankTail(); focus(ri + (e.shiftKey ? -1 : 1), ci); }
-    else if (e.key === 'ArrowDown' && !inp.list) { e.preventDefault(); if (ri === rows.length - 1) blankTail(); focus(ri + 1, ci); }
-    else if (e.key === 'ArrowUp' && !inp.list) { e.preventDefault(); focus(ri - 1, ci); }
-    else if (e.key === 'ArrowDown' && e.ctrlKey) { e.preventDefault(); focus(ri + 1, ci); }
-    else if (e.key === 'ArrowUp' && e.ctrlKey) { e.preventDefault(); focus(ri - 1, ci); }
+    const ri = sel.ar, ci = sel.ac, many = sel.ar !== sel.fr || sel.ac !== sel.fc;
+    const atEnd = inp.selectionStart === inp.value.length && inp.selectionEnd === inp.value.length;
+    const all = inp.selectionStart === 0 && inp.selectionEnd === inp.value.length;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (enterDir && enterDir.value === 'right' && !e.shiftKey) { focus(ri, ci + 1); return; }
+      if (ri === rows.length - 1) blankTail();
+      focus(stepRow(ri, e.shiftKey ? -1 : 1), ci); return;
+    }
+    if (e.key === 'Tab') { e.preventDefault(); focus(ri, ci + (e.shiftKey ? -1 : 1)); return; }
+    const arrows = { ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] };
+    if (arrows[e.key] && !e.altKey) {
+      const [dr, dc] = arrows[e.key];
+      if (dc && !e.shiftKey && !e.ctrlKey && !all && !(dc > 0 ? atEnd : inp.selectionStart === 0 && inp.selectionEnd === 0)) return;  // 글자 안에서 움직임
+      e.preventDefault();
+      if (e.shiftKey) { focus(dr ? stepRow(sel.fr, dr) : sel.fr, sel.fc + dc, true); return; }
+      if (dr > 0 && ri === rows.length - 1) blankTail();
+      focus(dr ? stepRow(ri, dr) : ri, ci + dc); return;
+    }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && (many || all)) {  // 고른 칸 내용 지우기
+      e.preventDefault(); const { rs, c1, c2 } = range();
+      rs.forEach(i => { for (let j = c1; j <= c2; j++) if (COLS[j].type !== 'auto') { set(rows[i], COLS[j].f, ''); change(rows[i], COLS[j].f, ''); } });
+      return;
+    }
+    if (e.ctrlKey && (e.key === 'd' || e.key === 'D')) {  // 위 칸(또는 범위 첫 줄)으로 내려 채우기
+      e.preventDefault(); const { rs, c1, c2 } = range();
+      const src = rs.length > 1 ? rs[0] : stepRow(ri, -1); const tgt = rs.length > 1 ? rs.slice(1) : [ri];
+      if (src === ri && rs.length === 1) return;
+      tgt.forEach(i => { for (let j = c1; j <= c2; j++) if (COLS[j].type !== 'auto') { const v = rows[src].vals[COLS[j].f]; set(rows[i], COLS[j].f, v); change(rows[i], COLS[j].f, v); } });
+      return;
+    }
+  });
+  // 여러 칸 고른 채 Ctrl+C = 엑셀에 붙여넣을 수 있게 탭·줄바꿈 글자로
+  document.addEventListener('copy', e => {
+    if (sel.ar === sel.fr && sel.ac === sel.fc) return;
+    const { rs, c1, c2 } = range();
+    e.clipboardData.setData('text/plain', rs.map(i => COLS.slice(c1, c2 + 1).map(c => rows[i].vals[c.f] || '').join('\t')).join('\r\n'));
+    e.preventDefault(); say(`${rs.length}줄 복사했습니다.`);
   });
   // 엑셀에서 복사한 여러 줄·여러 칸 붙여넣기. No. 칸(줄 번호)부터 복사했으면 첫 값(숫자)은 건너뛴다
   tbody.addEventListener('paste', e => {
@@ -120,7 +230,7 @@
     const text = (e.clipboardData || window.clipboardData).getData('text');
     if (!/[\t\n]/.test(text.trim())) return;  // 한 칸 붙여넣기는 그냥
     e.preventDefault();
-    let [ri, ci] = pos(inp);
+    let ri = sel.ar, ci = sel.ac;
     const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map(l => l.split('\t'));
     const withNo = ci === 0 && lines.every(l => l.length >= COLS.length + 1 && /^\d*$/.test(l[0].trim()));
     lines.forEach((cells, k) => {
@@ -172,6 +282,7 @@
     tbody.innerHTML = ''; rows = []; deleted = new Set();
     data.forEach(d => addRow(d));
     blankTail();
+    sel.ar = sel.fr = Math.min(sel.ar, rows.length - 1); sel.fr = sel.ar; sel.fc = sel.ac; painted = [];
   }
   datalists(); head(); render(M.rows);
   // 처음: 첫 빈 줄을 화면 가운데쯤에 (위엔 최근 것, 아래엔 빈 줄)

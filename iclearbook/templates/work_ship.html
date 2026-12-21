@@ -19,6 +19,8 @@
       <label class="btn" title="예전 엑셀을 골라 한꺼번에 넣기 (이미 있는 줄은 건너뜀)">엑셀 올리기<input type="file" name="file" accept=".xlsx,.xlsm" hidden onchange="this.form.submit()"></label>
     </form>
     <span id="ms-status" class="muted small"></span>
+    <span id="ms-zoom" class="muted small sheet-zoom" title="표 크기: Ctrl+휠로 확대·축소, 누르거나 Ctrl+0 이면 100%">100%</span>
+    <label class="small muted" title="Enter 를 누른 뒤 옮겨 갈 칸 (표로 입력과 같은 설정)">Enter 후 <select id="enter-dir"><option value="down">아래로</option><option value="right">오른쪽으로</option></select></label>
     <button type="button" class="btn primary" id="ms-save">저장 (Ctrl+S)</button>
   </div>
 </div>
@@ -27,8 +29,8 @@
 </div>
 <p class="muted small sheet-hint">
   엑셀에서 여러 줄을 복사해 <b>No. 칸</b>이나 첫 칸에서 <b>Ctrl+V</b> 하면 그대로 들어갑니다 (엑셀과 칸 순서가 같음) ·
-  <b>Enter</b> 아래로 · <b>Tab</b> 오른쪽 · 줄 끝 <b>✕</b> 줄 지우기(저장 때 지워짐, 다시 누르면 취소) ·
-  {% if kind == 'ship' %}거래처명을 넣으면 <b>거래처 연락처</b>의 택배사·기본배송이 빈 칸에 자동으로 들어갑니다 · 입력 칸 <b>서비스</b> = 회사 자부담 · 장부입력은 자동{% else %}택배사·기본배송은 택배 이력에서 거래처를 고를 때 자동으로 채워집니다{% endif %}
+  <b>Shift+방향키·끌기</b> 범위 고르기 · <b>Ctrl+C</b> 복사 · <b>Delete</b> 지우기 · <b>Ctrl+D</b> 위 칸 내려 채우기 · <b>Ctrl+휠</b> 확대·축소 · 줄 끝 <b>✕</b> 줄 지우기(저장 때 지워짐, 다시 누르면 취소) ·
+  {% if kind == 'ship' %}<span class="ms-legend"><i class="c-gg">경기</i><i class="c-is">일신</i><i class="c-lz">로젠</i><i class="p-pre">선불</i><i class="p-col">착불</i></span> · 거래처명을 넣으면 <b>거래처 연락처</b>의 택배사·기본배송이 빈 칸에 자동으로 들어갑니다 · 입력 칸 <b>서비스</b> = 회사 자부담 · 장부입력은 자동{% else %}택배사·기본배송은 택배 이력에서 거래처를 고를 때 자동으로 채워집니다{% endif %}
 </p>
 <script>
   window.MS = {

@@ -675,8 +675,21 @@ body.sheet-body .sheet-zoom { min-width: 3.2em; text-align: right; cursor: point
 .sheet.ms thead th.rh { left: 0; z-index: 4; width: 40px; }
 .sheet.ms td.num input { text-align: right; }
 .sheet.ms td.auto input { color: #6b7685; background: #f6f8fa; }
-.sheet.ms td input:focus { box-shadow: inset 0 0 0 2px #2563c9; background: #fff; }
 .sheet.ms tr.dirty th.rh { background: #fff4c2; }
 .sheet.ms tr.del td input { text-decoration: line-through; color: #b42318; background: #fdecea; }
 .sheet.ms td.ms-x { text-align: center; }
 .sheet.ms td.ms-x button { border: 0; background: none; color: #b42318; cursor: pointer; font-size: 13px; padding: 0 6px; }
+/* 택배: 택배사별 바탕색, 선불·착불 글자색 (사용자 요청) */
+.sheet.ms td[data-f="courier"][data-v="경기"], .ms-legend .c-gg { background: #dceafe; }
+.sheet.ms td[data-f="courier"][data-v="일신"], .ms-legend .c-is { background: #dcf5e3; }
+.sheet.ms td[data-f="courier"][data-v="로젠"], .ms-legend .c-lz { background: #ffe9d1; }
+.sheet.ms td[data-f="pay"][data-v="선불"] input, .ms-legend .p-pre { color: #1d4ed8; font-weight: 600; }
+.sheet.ms td[data-f="pay"][data-v="착불"] input, .ms-legend .p-col { color: #c2410c; font-weight: 600; }
+.sheet.ms td[data-f="charge"][data-v="서비스"] { background: #fdecea; }
+.sheet.ms td[data-f="charge"][data-v="서비스"] input { color: #b42318; font-weight: 600; }
+.ms-legend i { font-style: normal; padding: 0 5px; border-radius: 3px; margin-right: 3px; }
+.sheet.ms tr.letters th { position: sticky; top: 0; }
+.sheet.ms td input { font-size: inherit; height: calc(26px * var(--z, 1)); }
+.sheet.ms td input:focus { box-shadow: none; }
+.sheet.ms td.cur input { background: #fff; }
+.sheet.ms td.sel { background: #dbe8fb !important; }
