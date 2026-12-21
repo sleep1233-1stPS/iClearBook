@@ -221,9 +221,10 @@ def test_admin_pages_and_launcher(app, client):
     r = client.get("/works/setup/access")
     assert "작업일지 바로가기" in r.get_data(as_text=True)
     r = client.get("/works/setup/access/launcher?ip=192.168.0.5")
-    bat = r.data.decode("ascii")
-    assert "http://192.168.0.5:80/work/" in bat or "http://192.168.0.5:" in bat
-    assert "\r\n" in bat and "msedge.exe" in bat and "chrome.exe" in bat and "--app=%URL%" in bat
+    bat = r.data.decode("ascii")  # 바로가기는 켤 때마다 서버에서 최신 실행 스크립트를 받는다
+    assert 'set "S=http://192.168.0.5:80"' in bat and "/work/launcher-run.bat" in bat and "\r\n" in bat
+    run = client.get("/work/launcher-run.bat").data.decode("ascii")
+    assert "msedge.exe" in run and "chrome.exe" in run and "--app=%URL%" in run and "/work/?lv=" in run
     assert client.get("/works").status_code == 200
 
 
@@ -341,7 +342,18 @@ def test_sheet_keeps_formula_and_colors(client):
 
 def test_launcher_registers_folder_opener(client):
     """작업일지.bat 이 폴더 열기(iclearbook-open:)를 이 PC 사용자 영역에 등록한다. 폴더일 때만 탐색기로 연다."""
-    bat = client.get("/works/setup/access/launcher?ip=10.0.0.5").data.decode("ascii")
+    bat = client.get("/work/launcher-run.bat").data.decode("ascii")
     assert "HKCU\\Software\\Classes\\iclearbook-open" in bat and '"URL Protocol"' in bat
     assert "FolderExists(p) Then CreateObject(\"Shell.Application\").Explore p" in bat
     assert '"&H"' in bat and "\r\n" in bat
+
+
+def test_old_shortcut_gets_update_banner(client):
+    """옛 바로가기(주소에 lv 없음)로 연 직원 화면엔 '새 바로가기 받기'가 있고, 직원 PC에서도 받을 수 있다."""
+    remote = {"REMOTE_ADDR": "192.168.0.30"}
+    client.post("/works/setup/access", data={"staff_access": "1"})
+    page = client.get("/work/sheet", environ_base=remote).get_data(as_text=True)
+    assert 'id="lv-banner"' in page and "/work/launcher" in page
+    r = client.get("/work/launcher", environ_base=remote)
+    assert r.status_code == 200 and "launcher-run.bat" in r.data.decode("ascii")
+    assert client.get("/work/launcher-run.bat", environ_base=remote).status_code == 200

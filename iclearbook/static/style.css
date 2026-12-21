@@ -486,22 +486,22 @@ details.panel[open] summary { margin-bottom: 10px; }
 .sheet-confirm { background: #fff4e0; border: 1px solid #f0c27a; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .sheet-confirm[hidden] { display: none; }
 .work-main:has(.sheet) { max-width: none; padding-left: 16px; padding-right: 16px; }
-.sheet-wrap { overflow: auto; height: calc(100vh - 220px); background: #fff; border: 1px solid #c9d3df; }
+.sheet-wrap { overflow: auto; height: calc(100vh - 220px); background: #fff; border: 1px solid #97a6b8; }
 .sheet { border-collapse: separate; border-spacing: 0; font-size: calc(13px * var(--z, 1)); table-layout: fixed; }
 .sheet thead th { position: sticky; top: 0; }
-.sheet th { background: #e9eef4; border-right: 1px solid #c9d3df; border-bottom: 1px solid #c9d3df; padding: calc(4px * var(--z, 1)) calc(6px * var(--z, 1)); font-weight: 600; white-space: nowrap; z-index: 2; }
+.sheet th { background: #e9eef4; border-right: 1px solid #97a6b8; border-bottom: 1px solid #97a6b8; padding: calc(4px * var(--z, 1)) calc(6px * var(--z, 1)); font-weight: 600; white-space: nowrap; z-index: 2; }
 .sheet tr.parts th { height: calc(24px * var(--z, 1)); font-size: calc(12px * var(--z, 1)); color: #1e3a5f; }
 .sheet tr.letters th { height: calc(20px * var(--z, 1)); padding: 0 calc(4px * var(--z, 1)); font-size: calc(11px * var(--z, 1)); font-weight: 400; color: #6b7685; background: #f3f5f8; text-align: center; cursor: s-resize; }
 .sheet th.corner { position: sticky; left: 0; top: 0; z-index: 5; width: calc(38px * var(--z, 1)); min-width: calc(38px * var(--z, 1)); padding: 0; background: #e3e8ef; cursor: cell; }
 .sheet th.corner::after { content: ''; position: absolute; right: 3px; bottom: 3px; border: 6px solid transparent; border-right-color: #9aa7b8; border-bottom-color: #9aa7b8; }
 .sheet th.corner:hover::after { border-right-color: #2563c9; border-bottom-color: #2563c9; }
-.sheet tbody th.rh { position: sticky; left: 0; z-index: 2; width: calc(38px * var(--z, 1)); padding: 0 3px; font-size: calc(11px * var(--z, 1)); font-weight: 400; color: #6b7685; background: #f3f5f8; text-align: center; cursor: e-resize; border-bottom: 1px solid #e1e6ec; }
+.sheet tbody th.rh { position: sticky; left: 0; z-index: 2; width: calc(38px * var(--z, 1)); padding: 0 3px; font-size: calc(11px * var(--z, 1)); font-weight: 400; color: #6b7685; background: #f3f5f8; text-align: center; cursor: e-resize; border-bottom: 1px solid #b4bfcc; }
 .sheet tr.letters th.hsel, .sheet tbody th.rh.hsel { background: #d3deec; color: #1e3a5f; font-weight: 600; }
 .sheet tr.letters th.hall, .sheet tbody th.rh.hall { background: #2563c9; color: #fff; }
 .sheet .fc0 { position: sticky; left: calc(38px * var(--z, 1)); z-index: 1; text-align: center; }
 .sheet thead th.fc0, .sheet tr.parts th.pc0 { position: sticky; left: calc(38px * var(--z, 1)); z-index: 3; }
 .sheet tr.parts .part1 { background: #e6eefb; } .sheet tr.parts .part2 { background: #e9f5ec; } .sheet tr.parts .part3 { background: #f6efe3; }
-.sheet td { border-right: 1px solid #e1e6ec; border-bottom: 1px solid #e1e6ec; padding: 0; height: calc(26px * var(--z, 1)); position: relative; }
+.sheet td { border-right: 1px solid #b4bfcc; border-bottom: 1px solid #b4bfcc; padding: 0; height: calc(26px * var(--z, 1)); position: relative; }
 .sheet td input { border: 0; border-radius: 0; width: 100%; height: calc(26px * var(--z, 1)); padding: calc(2px * var(--z, 1)) calc(5px * var(--z, 1)); background: transparent; font: inherit; outline: none; }
 .sheet td.num input { text-align: right; }
 .sheet td.ro input { color: #6b7685; }
@@ -659,3 +659,4 @@ body.sheet-body .sheet-zoom { min-width: 3.2em; text-align: right; cursor: point
 .sheet td.path input { color: #1f4fd1; text-decoration: underline; padding-right: 20px; }
 .sheet td.path::after { content: '📂'; position: absolute; right: 3px; top: 50%; transform: translateY(-50%); font-size: 12px; cursor: pointer; }
 .sheet td.path input { cursor: text; }
+.flash.warn-flash { background: #fff4e0; border-color: #f0c27a; } .flash.warn-flash[hidden] { display: none; }

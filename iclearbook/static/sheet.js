@@ -27,6 +27,7 @@
     { f: 'press_done', label: '프레스 완료', type: 'date', w: 96, part: 's' },
     { f: 'press_note', label: '프레스 특이사항', w: 120, part: 's' },
     { f: 'note', label: '특이사항', w: 140, part: 's' },
+    { f: 'folder', label: '작업 폴더', w: 200, part: 's' },
     { f: 'sample', label: '샘플', type: 'flag', w: 50, part: 's' },
   ];
   const EDIT = COLS.filter(c => !c.ro).map(c => c.f);
@@ -55,7 +56,7 @@
 
   // ---------- 표 그리기 ----------
   const head = table.tHead;
-  const parts = [['', 1], ['디자인 파트', 5], ['프린트 파트', 9], ['프레스 파트', 8]];
+  const parts = [['', 1], ['디자인 파트', 5], ['프린트 파트', 9], ['프레스 파트', 9]];
   // 엑셀처럼: 왼쪽 위 모서리(전체 고르기) + 열 머리(A, B, C…) + 줄 머리(1, 2, 3…)
   const letter = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + i % 26);
   const fcls = i => `fc${i}${i < FROZEN ? ' frz' : ''}${i === FROZEN - 1 ? ' frz-last' : ''}`;
@@ -446,6 +447,35 @@
     cellInput(sel.cr, sel.cc).focus({ preventScroll: true }); editMode = false; paint();
   });
   document.addEventListener('mouseup', () => { dragging = false; });
+  // 끌어서 고르다가 표 끝(또는 밖)으로 나가면 그쪽으로 저절로 스크롤하며 고르기를 늘린다 (엑셀처럼)
+  let dragPt = null, dragTimer = null;
+  document.addEventListener('mousemove', e => {
+    if (!dragging || !(e.buttons & 1)) { dragPt = null; return; }
+    dragPt = { x: e.clientX, y: e.clientY };
+    if (!dragTimer) dragTimer = setInterval(autoScroll, 40);
+  });
+  function autoScroll() {
+    if (!dragging || !dragPt) { clearInterval(dragTimer); dragTimer = null; return; }
+    const wr = wrap.getBoundingClientRect(), headH = head.getBoundingClientRect().height;
+    const fixR = (table.classList.contains('freeze') ? LABELS[FROZEN - 1] : LABELS[0]).getBoundingClientRect().right;
+    const edge = 24, speed = d => Math.min(60, Math.ceil(d / 2) + 6);
+    let dx = 0, dy = 0;
+    if (dragPt.x > wr.right - edge) dx = speed(dragPt.x - (wr.right - edge));
+    else if (dragPt.x < fixR + edge && wrap.scrollLeft > 0 && !rowDrag) dx = -speed(fixR + edge - dragPt.x);
+    if (dragPt.y > wr.bottom - edge) dy = speed(dragPt.y - (wr.bottom - edge));
+    else if (dragPt.y < wr.top + headH + edge) dy = -speed(wr.top + headH + edge - dragPt.y);
+    if (rowDrag) dx = 0;
+    if (!dx && !dy) return;
+    wrap.scrollLeft += dx; wrap.scrollTop += dy;
+    // 손가락(마우스)이 가리키는 칸까지 고르기를 늘린다 (표 밖이면 가장 가까운 칸)
+    const x = Math.max(fixR + 2, Math.min(wr.right - 4, dragPt.x)), y = Math.max(wr.top + headH + 2, Math.min(wr.bottom - 4, dragPt.y));
+    const el = document.elementFromPoint(x, y), td = el && el.closest && el.closest('#sheet tbody td');
+    if (!td) return;
+    const inp = td.querySelector('input'), ri = rows.indexOf(rowOf(inp)), ci = +inp.dataset.c;
+    if (ri < 0) return;
+    if (rowDrag) { if (ri !== sel.fr) { sel.fr = ri; paint(); } return; }
+    if (ri !== sel.fr || ci !== sel.fc) { sel.fr = ri; sel.fc = ci; paint(); }
+  }
   tbody.addEventListener('dblclick', e => { if (e.target.tagName === 'INPUT') { editMode = true; showFormula(e.target); } });
   tbody.addEventListener('click', e => {
     const inp = e.target;

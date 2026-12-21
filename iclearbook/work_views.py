@@ -658,14 +658,39 @@ def access():
                            employees=_employees(db), **_badge_counts(db))
 
 
-@admin.route("/access/launcher")
-def launcher():
-    """직원 PC 바탕화면에 둘 실행 파일: 엣지 '앱 모드'로 작업일지만 따로 창을 띄운다."""
-    ip = request.args.get("ip") or lan_ip()
-    url = f"http://{ip}:{_port()}/work/"
-    bat = "\r\n".join([
+# 직원 PC 바로가기(작업일지.bat)는 켤 때마다 서버에서 최신 실행 스크립트를 받아 실행하는 짧은 파일이다.
+# 그래서 실행 스크립트(브라우저 찾기·폴더 열기 등록 등)를 고쳐도 직원 PC 파일은 다시 받을 필요가 없다.
+# 바로가기 모양 자체를 바꿔야 할 때만 LAUNCHER_VERSION 을 올리면, 옛 바로가기로 연 화면에 '새로 받기' 안내가 뜬다.
+LAUNCHER_VERSION = 2
+
+
+@bp.app_context_processor
+def _launcher_ctx():
+    return {"launcher_version": LAUNCHER_VERSION}
+
+
+def _bat_response(text, name):
+    return Response(text.encode("ascii"), mimetype="application/octet-stream",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+
+def _launcher_stub(base):
+    return "\r\n".join([
         "@echo off",
-        "rem iClearBook worklog (staff). Opens the worklog screen of the server PC.",
+        "rem iClearBook worklog (staff). Gets the latest start script from the server PC and runs it.",
+        f'set "S={base}"',
+        'set "T=%TEMP%\\iclearbook_worklog_run.bat"',
+        'del "%T%" 2>nul',
+        'powershell -NoProfile -ExecutionPolicy Bypass -Command "(New-Object Net.WebClient).DownloadFile(\'%S%/work/launcher-run.bat\',\'%T%\')" 2>nul',
+        f'if exist "%T%" (call "%T%") else (start "" "%S%/work/?lv={LAUNCHER_VERSION}")',
+        "",
+    ])
+
+
+def _launcher_run(url):
+    return "\r\n".join([
+        "@echo off",
+        "rem iClearBook worklog (staff). Run script sent by the server PC each time the shortcut starts.",
         f'set "URL={url}"',
         # 윈도우7 직원 PC도 되게: 엣지(109까지 윈도우7 지원)나 크롬을 찾아 앱 모드로, 없으면 기본 브라우저로
         'set "B="',
@@ -695,8 +720,25 @@ def launcher():
         'if defined B (start "" "%B%" --app=%URL% --window-size=1400,900) else (start "" "%URL%")',
         "",
     ])
-    return Response(bat.encode("ascii"), mimetype="application/octet-stream",
-                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote('작업일지.bat')}"})
+
+
+@admin.route("/access/launcher")
+def launcher():
+    """직원 PC 바탕화면에 둘 바로가기 (작업일지.bat)."""
+    ip = request.args.get("ip") or lan_ip()
+    return _bat_response(_launcher_stub(f"http://{ip}:{_port()}"), "작업일지.bat")
+
+
+@bp.route("/launcher")
+def launcher_stub():
+    """직원 PC에서 바로 받는 바로가기 (옛 바로가기로 열었을 때 '새로 받기')."""
+    return _bat_response(_launcher_stub(f"http://{request.host}"), "작업일지.bat")
+
+
+@bp.route("/launcher-run.bat")
+def launcher_run():
+    """바로가기가 켤 때마다 받아 실행하는 스크립트: 폴더 열기 등록 + 엣지·크롬 앱 창으로 작업일지 열기."""
+    return _bat_response(_launcher_run(f"http://{request.host}/work/?lv={LAUNCHER_VERSION}"), "run.bat")
 
 
 # ---------- 작업일지 전용 프로그램(서버 PC): 직원·거래처 이름 ----------

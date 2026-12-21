@@ -77,6 +77,9 @@ def compare(db, folder):
             "SELECT * FROM work_logs WHERE source_file = ? AND uid IS NOT NULL", (wlg.PROGRAM_SOURCE,))}
     finally:
         src.close()
+    for t in theirs.values():  # 서버 PC가 아직 옛 버전이라 없는 칸은 빈 값으로
+        for f in COMPARE:
+            t.setdefault(f, "")
     mine = {r["uid"]: dict(r) for r in db.execute(
         "SELECT * FROM work_logs WHERE source_file = ? AND uid IS NOT NULL", (wlg.PROGRAM_SOURCE,))}
     received = {r[0] for r in db.execute("SELECT uid FROM wl_imports")}

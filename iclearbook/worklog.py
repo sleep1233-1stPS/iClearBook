@@ -275,7 +275,7 @@ def options_from_workbook(wb):
 
 WORK_FIELDS = ["work_date", "writer", "client_name", "job_name", "order_qty", "print_writer", "work_qty", "unit",
                "equipment", "machine", "profile", "material", "print_done", "print_note", "fabric",
-               "press_machine", "temperature", "speed", "press_done", "press_note", "note"]
+               "press_machine", "temperature", "speed", "press_done", "press_note", "note", "folder"]
 
 
 def parse_date(text, base=None):

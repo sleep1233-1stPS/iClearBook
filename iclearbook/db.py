@@ -346,7 +346,8 @@ ADDED_COLUMNS = [
     ("work_logs", "updated_at", "TEXT"),
     ("work_logs", "sample", "INTEGER DEFAULT 0"),
     ("work_logs", "uid", "TEXT"),
-    ("work_logs", "sheet_meta", "TEXT DEFAULT ''"),            # 표 입력의 수식·칸/줄 색 (JSON)                              # 작업일지 폴더와 관리자 장부를 맞춰 보는 고유 번호               # 샘플·테스트 표시 (빨간색). 돈 받을 때도 있어 명세서에서 빼지 않음                       # 마지막 저장 시각 (두 사람이 같은 작업을 동시에 고칠 때 확인)                  # 급여 계좌 은행 (계좌번호는 bank_account)    # 1 = 시급을 그해 최저시급으로                    # 판매박사 판매 전표를 보낸 기록                    # 명세서 출력(인쇄·PDF) 한 때
+    ("work_logs", "sheet_meta", "TEXT DEFAULT ''"),
+    ("work_logs", "folder", "TEXT DEFAULT ''"),                # 작업 폴더 경로 (표에서 📂 로 열기)            # 표 입력의 수식·칸/줄 색 (JSON)                              # 작업일지 폴더와 관리자 장부를 맞춰 보는 고유 번호               # 샘플·테스트 표시 (빨간색). 돈 받을 때도 있어 명세서에서 빼지 않음                       # 마지막 저장 시각 (두 사람이 같은 작업을 동시에 고칠 때 확인)                  # 급여 계좌 은행 (계좌번호는 bank_account)    # 1 = 시급을 그해 최저시급으로                    # 판매박사 판매 전표를 보낸 기록                    # 명세서 출력(인쇄·PDF) 한 때
 ]
 
 

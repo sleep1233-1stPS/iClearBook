@@ -21,6 +21,22 @@
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
   {% endwith %}
+  {% if request.remote_addr not in ('127.0.0.1', '::1') %}
+  <div class="flash warn-flash" id="lv-banner" hidden>
+    이 PC의 작업일지 바로가기(작업일지.bat)가 옛 버전입니다.
+    <a class="btn small primary" href="{{ url_for('work.launcher_stub') }}">새 바로가기 받기</a>
+    받은 파일로 바탕화면의 작업일지.bat 을 바꾼 뒤, 그 파일로 한 번 다시 열어 주세요. 그다음부터는 저절로 최신이 됩니다.
+  </div>
+  <script>
+    (function () {  // 바로가기로 열면 주소에 lv=버전 이 붙는다. 기억해 두고, 옛 버전이면 위 안내를 보인다
+      var need = {{ launcher_version }}, m = location.search.match(/[?&]lv=(\d+)/);
+      try { if (m) localStorage.setItem('icb-lv', m[1]); } catch (e) {}
+      var have = 0;
+      try { have = +(localStorage.getItem('icb-lv') || 0); } catch (e) {}
+      if (have < need) document.getElementById('lv-banner').hidden = false;
+    })();
+  </script>
+  {% endif %}
   {% block content %}{% endblock %}
 </main>
 </body>
