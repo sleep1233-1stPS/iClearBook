@@ -26,7 +26,7 @@ rem ===== 4. Start =====
 echo [3/3] Starting iClearBook. Closing this window stops the program.
 ".venv\Scripts\python.exe" run.py
 if errorlevel 1 goto runfail
-goto end
+goto quit
 
 :nopython
 echo.
@@ -55,4 +55,5 @@ goto end
 :end
 echo.
 pause
+:quit
 endlocal

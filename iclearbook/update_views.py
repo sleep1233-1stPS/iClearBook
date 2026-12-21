@@ -55,4 +55,7 @@ def run():
         flash(f"업데이트하지 못했습니다: {exc}", "error")
         return redirect(url_for("upd.page"))
     su.LATEST.clear()
-    return render_template("update_done.html", res=res, wl_tab="update")
+    restarting = False
+    if res.get("changed") and not current_app.testing:
+        restarting = su.restart_later(bool(current_app.config.get("WORKLOG_ONLY")), root=root)
+    return render_template("update_done.html", res=res, wl_tab="update", restarting=restarting)

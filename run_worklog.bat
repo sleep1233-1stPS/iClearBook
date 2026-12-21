@@ -27,7 +27,7 @@ rem ===== 4. Start =====
 echo [3/3] Starting iClearBook WORKLOG SERVER. Staff PCs can use the worklog while this window is open.
 ".venv\Scripts\python.exe" run.py --worklog
 if errorlevel 1 goto runfail
-goto end
+goto quit
 
 :nopython
 echo.
@@ -56,4 +56,5 @@ goto end
 :end
 echo.
 pause
+:quit
 endlocal

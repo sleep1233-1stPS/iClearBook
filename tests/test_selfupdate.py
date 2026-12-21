@@ -111,3 +111,9 @@ def test_browser_choice_saved_locally(tmp_path, monkeypatch):
     monkeypatch.setattr(br.subprocess, "Popen", lambda args: opened.append(args))
     br.open_url("http://x/", str(tmp_path))
     assert opened == [[r"C:\\x\\chrome.exe", "http://x/"]]
+
+
+def test_restart_later_only_on_windows(monkeypatch):
+    from iclearbook import selfupdate as su
+    monkeypatch.setattr(su.os, "name", "posix")
+    assert su.restart_later(True) is False

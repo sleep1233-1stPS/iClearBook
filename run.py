@@ -200,33 +200,43 @@ def run_worklog():
     folder = worklog_folder()
     app = create_app({"DATABASE": db_path(folder), "WORKLOG_ONLY": True, "WORKLOG_FOLDER": folder})
     app.config["LAN_HOST"] = True
-    if os.environ.get("WERKZEUG_RUN_MAIN") == "true":
-        port = int(os.environ["ICLEARBOOK_PORT"])
-        from iclearbook import selfupdate
-        selfupdate.check_in_background()  # 새 버전이 있으면 설정 화면 '업데이트' 탭에 표시
-    else:
-        try:
-            worklog_daily_copy(app.config["DATABASE"], folder)
-        except Exception as exc:
-            print(f"  [작업일지 백업 실패] {exc}")
-        running = already_running("worklog", 5100)
-        if running:  # 이미 켜져 있음: 창만 연다
-            browser.open_url(f"http://{HOST}:{running}/works/setup/")
-            return
-        port = free_port(5100)
-        os.environ["ICLEARBOOK_PORT"] = str(port)
-        from iclearbook.work_views import lan_ip
-        url = f"http://{HOST}:{port}/works/setup/"
-        print(f"\n  iClearBook 작업일지 서버가 실행 중입니다. 저장 폴더: {folder}")
-        print(f"  직원 PC 주소: http://{lan_ip() or socket.gethostname()}:{port}/work/")
-        print("  (윈도우 방화벽 허용 창이 뜨면 '개인 네트워크'에 체크하고 허용)")
-        print("  끝내려면 이 창을 닫으세요. 이 창이 꺼져 있으면 직원들이 작업일지를 쓸 수 없습니다.\n")
+    try:
+        worklog_daily_copy(app.config["DATABASE"], folder)
+    except Exception as exc:
+        print(f"  [작업일지 백업 실패] {exc}")
+    running = already_running("worklog", 5100)
+    if running:  # 이미 켜져 있음: 창만 연다
+        browser.open_url(f"http://{HOST}:{running}/works/setup/")
+        return
+    port = free_port(5100)
+    from iclearbook.work_views import lan_ip
+    url = f"http://{HOST}:{port}/works/setup/"
+    print(f"\n  iClearBook 작업일지 서버가 실행 중입니다. 저장 폴더: {folder}")
+    print(f"  직원 PC 주소: http://{lan_ip() or socket.gethostname()}:{port}/work/")
+    print("  (윈도우 방화벽 허용 창이 뜨면 '개인 네트워크'에 체크하고 허용)")
+    print("  끝내려면 작업일지 설정의 [서버 끄기]. 서버가 꺼져 있으면 직원들이 작업일지를 쓸 수 없습니다.\n")
+    start_common("worklog", url)
+    from iclearbook import selfupdate
+    selfupdate.check_in_background()  # 새 버전이 있으면 설정 화면 '업데이트' 탭에 표시
+    serve(app, "0.0.0.0", port)
+
+
+def start_common(kind, url):
+    """켤 때 한 번: 브라우저 고르기, 폴더 열기 등록, 바탕화면 아이콘, 화면 열기.
+    업데이트 뒤 저절로 다시 켤 때(ICLEARBOOK_NO_BROWSER)는 창을 새로 열지 않는다 (보던 화면이 스스로 새로 고침)."""
+    again = os.environ.pop("ICLEARBOOK_NO_BROWSER", "") == "1"
+    if not again:
         browser.ask_first_time(ask=interactive())
-        browser.register_folder_opener()
-        make_desktop_shortcut("worklog")
+    browser.register_folder_opener()
+    make_desktop_shortcut(kind)
+    if not again:
         threading.Timer(1.5, lambda: browser.open_url(url)).start()
-    app.run(host="0.0.0.0", port=port, threaded=True, debug=False, use_reloader=True,
-            exclude_patterns=["*.db", "*.db-journal", "*.db-wal", "*.db-shm"])
+
+
+def serve(app, host, port):
+    # 자동 재시작(reloader)은 쓰지 않는다: 업데이트 중 파일이 반쯤 바뀐 상태로 다시 켜지다 꺼지는 일이 있어서.
+    # 업데이트가 끝나면 selfupdate.restart_later 가 프로그램을 통째로 다시 켠다.
+    app.run(host=host, port=port, threaded=True, debug=False, use_reloader=False)
 
 
 if __name__ == "__main__":
@@ -239,39 +249,29 @@ if __name__ == "__main__":
     lan = staff_access_on(app.config["DATABASE"])
     app.config["LAN_HOST"] = lan
     bind = "0.0.0.0" if lan else HOST  # 직원 접속을 켰을 때만 사내 네트워크에 연다
-    # 코드 파일이 바뀌면 자동으로 다시 시작한다(reloader). 다시 시작된 쪽은 같은 포트를 쓰고 브라우저를 또 열지 않는다.
-    if os.environ.get("WERKZEUG_RUN_MAIN") == "true":
-        # 실제 프로그램이 돌아가는 쪽에서만 백업을 맡는다
-        port = int(os.environ["ICLEARBOOK_PORT"])
-        db_path = app.config["DATABASE"]
-        backup_on_console_close(db_path)
-        # 서버 폴더의 작업일지를 켤 때 한 번, 그 뒤로는 바뀔 때마다 자동으로 가져온다
-        from iclearbook import wlsync
-        threading.Thread(target=wlsync.auto_loop, args=(db_path,), daemon=True).start()
-        from iclearbook import selfupdate
-        selfupdate.check_in_background()  # 새 버전이 있으면 위 메뉴 '업데이트'에 표시
-    else:
-        running = already_running("admin", 5000)
-        if running:  # 이미 켜져 있음: 창만 연다
-            browser.open_url(f"http://{HOST}:{running}/")
-            raise SystemExit
-        # 켤 때 하루 한 번 백업 (PC를 그냥 꺼서 종료 백업을 못 한 경우 대비)
-        db_path = app.config["DATABASE"]
-        opts = backup.read_options(db_path)
-        if opts["on_exit"] and not backup.has_backup_today(opts["dir"]):
-            backup_quietly(db_path, label="시작")
-        port = free_port()
-        os.environ["ICLEARBOOK_PORT"] = str(port)
-        url = f"http://{HOST}:{port}/"
-        print(f"\n  iClearBook 이 실행 중입니다: {url}")
-        print("  브라우저가 자동으로 열리지 않으면 위 주소를 브라우저 주소창에 넣으세요.")
-        if lan:
-            from iclearbook.work_views import lan_ip
-            print(f"  직원 PC 작업일지 주소: http://{lan_ip() or socket.gethostname()}:{port}/work/")
-            print("  (윈도우 방화벽 허용 창이 뜨면 '허용'을 눌러 주세요)")
-        print("  끝내려면 이 창을 닫거나 화면 오른쪽 위 [종료]를 누르세요.\n")
-        browser.ask_first_time(ask=interactive())
-        browser.register_folder_opener()
-        make_desktop_shortcut("admin")
-        threading.Timer(1.5, lambda: browser.open_url(url)).start()
-    app.run(host=bind, port=port, threaded=True, debug=False, use_reloader=True, exclude_patterns=["*.db", "*.db-journal"])
+    running = already_running("admin", 5000)
+    if running:  # 이미 켜져 있음: 창만 연다
+        browser.open_url(f"http://{HOST}:{running}/")
+        raise SystemExit
+    db_path = app.config["DATABASE"]
+    # 켤 때 하루 한 번 백업 (PC를 그냥 꺼서 종료 백업을 못 한 경우 대비)
+    opts = backup.read_options(db_path)
+    if opts["on_exit"] and not backup.has_backup_today(opts["dir"]):
+        backup_quietly(db_path, label="시작")
+    port = free_port()
+    url = f"http://{HOST}:{port}/"
+    print(f"\n  iClearBook 이 실행 중입니다: {url}")
+    print("  브라우저가 자동으로 열리지 않으면 위 주소를 브라우저 주소창에 넣으세요.")
+    if lan:
+        from iclearbook.work_views import lan_ip
+        print(f"  직원 PC 작업일지 주소: http://{lan_ip() or socket.gethostname()}:{port}/work/")
+        print("  (윈도우 방화벽 허용 창이 뜨면 '허용'을 눌러 주세요)")
+    print("  끝내려면 이 창을 닫거나 화면 오른쪽 위 [종료]를 누르세요.\n")
+    start_common("admin", url)
+    backup_on_console_close(db_path)
+    # 서버 폴더의 작업일지를 켤 때 한 번, 그 뒤로는 바뀔 때마다 자동으로 가져온다
+    from iclearbook import wlsync
+    threading.Thread(target=wlsync.auto_loop, args=(db_path,), daemon=True).start()
+    from iclearbook import selfupdate
+    selfupdate.check_in_background()  # 새 버전이 있으면 위 메뉴 '업데이트'에 표시
+    serve(app, bind, port)

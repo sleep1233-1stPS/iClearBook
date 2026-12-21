@@ -211,3 +211,22 @@ def check_in_background(root=None):
         except Exception as exc:  # 인터넷이 없거나 토큰이 없으면 조용히 넘어감
             LATEST.update(error=str(exc))
     threading.Thread(target=run, daemon=True).start()
+
+
+def restart_later(worklog, root=None, delay=1.5):
+    """업데이트가 끝나면 프로그램을 통째로 다시 켠다 (검은 창 없이 켠 경우에도 직접 끄고 켤 필요 없게).
+    도우미(cmd)가 3초쯤 기다렸다가 start_hidden.vbs 로 새로 켜고, 지금 프로그램은 응답을 보낸 뒤 꺼진다.
+    다시 켤 땐 브라우저 창을 새로 열지 않는다(ICLEARBOOK_NO_BROWSER): 보던 화면이 스스로 새로 고친다."""
+    import subprocess
+    import threading
+    root = root or ROOT
+    if os.name != "nt":
+        return False
+    vbs = os.path.join(root, "start_hidden.vbs")
+    arg = " --worklog" if worklog else ""
+    cmd = f'ping -n 4 127.0.0.1 >nul & wscript.exe //nologo "{vbs}"{arg}'
+    env = dict(os.environ, ICLEARBOOK_NO_BROWSER="1")
+    subprocess.Popen(["cmd", "/c", cmd], cwd=root, env=env,
+                     creationflags=0x08000000 | 0x00000200)  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+    threading.Timer(delay, os._exit, (0,)).start()
+    return True
