@@ -20,9 +20,12 @@
 
   function head() {
     const tr = document.createElement('tr');
-    tr.innerHTML = '<th class="rh">No.</th>' + COLS.map(c => `<th style="width:${c.w}px">${c.label}</th>`).join('') + '<th style="width:30px"></th>';
+    // 화면 폭에 맞춰 늘고 준다: 긴 글 칸(주소·기타·거래처 등)이 남는 폭을 나눠 갖고, 좁으면 가로 스크롤
+    const GROW = M.kind === 'ship' ? ['client_name', 'receiver', 'ledger', 'packing'] : ['name', 'address', 'note'];
+    tr.innerHTML = '<th class="rh" style="width:40px">No.</th>' + COLS.map(c => `<th${GROW.includes(c.f) ? '' : ` style="width:${c.w}px"`}>${c.label}</th>`).join('') + '<th style="width:30px"></th>';
     thead.appendChild(tr);
-    table.style.width = (40 + 30 + COLS.reduce((a, c) => a + c.w, 0)) + 'px';
+    table.style.width = '100%';
+    table.style.minWidth = (40 + 30 + COLS.reduce((a, c) => a + c.w, 0)) + 'px';
   }
 
   function ledger(v) {  // 예전 '장부입력' 글자 (자동)

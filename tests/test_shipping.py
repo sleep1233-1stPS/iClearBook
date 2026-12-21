@@ -41,3 +41,41 @@ def test_staff_pc_can_open(client):
     remote = {"REMOTE_ADDR": "192.168.0.50"}
     assert client.get("/work/ship", environ_base=remote).status_code == 200
     assert client.get("/work/contacts", environ_base=remote).status_code == 200
+
+
+def _book(rows):
+    import io
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "아무 이름"
+    ws.append(["회사 택배 관리"])  # 제목 줄이 있어도 머리글을 찾는다
+    for r in rows:
+        ws.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def test_excel_upload_and_download(client):
+    import datetime as dt
+    c = _book([["No.", "상호", "전화번호", "주소", "기타", "택배사(경기,일신,로젠)", "기본배송(착불,선불)"],
+               [1, "가나상사", "010-0000-0000", "어딘가", "", "경기택배", "착불"]])
+    r = client.post("/work/contacts/upload", data={"file": (c, "c.xlsx")}, content_type="multipart/form-data")
+    assert r.status_code == 302
+    rows = client.post("/work/contacts/save", json={}).get_json()["rows"]
+    assert rows[0]["name"] == "가나상사" and rows[0]["courier"] == "경기" and rows[0]["pay"] == "착불"
+    head = ["No.", "출고일", "거래처명", "수량(EA)", "택배 업체", "배송 지불", "받는 업체", "입력", "장부입력", "날짜", "패킹", "택배비"]
+    line = [1, dt.datetime(2026, 1, 2), "가나상사", 1, "경기", "선불", "가나상사", "서비스", "1/2 - 택배선불 - 가나상사", None, "소봉투1", None]
+    for _ in range(2):  # 두 번 올려도 한 번만
+        client.post("/work/ship/upload", data={"file": (_book([head, line]), "s.xlsx")}, content_type="multipart/form-data")
+    rows = client.post("/work/ship/save", json={"month": "2026-01"}).get_json()["rows"]
+    assert len(rows) == 1 and rows[0]["ship_date"] == "2026-01-02" and rows[0]["charge"] == "서비스"
+    assert rows[0]["packing"] == "소봉투1" and rows[0]["qty"] == "1"
+    x = client.get("/work/ship/excel?month=2026-01")
+    import io
+    import openpyxl
+    ws = openpyxl.load_workbook(io.BytesIO(x.data)).active
+    assert [c.value for c in ws[1]][:3] == ["No.", "출고일", "거래처명"] and ws["C2"].value == "가나상사"
+    assert client.get("/work/contacts/excel").status_code == 200

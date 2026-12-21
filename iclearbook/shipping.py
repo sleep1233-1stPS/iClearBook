@@ -10,7 +10,10 @@
 import datetime as dt
 import re
 
-from flask import jsonify, render_template, request
+import io
+
+import openpyxl
+from flask import flash, jsonify, redirect, render_template, request, send_file, url_for
 
 from .db import get_db
 from .work_views import bp
@@ -224,3 +227,136 @@ def _save(kind):
     month = data.get("month") or ""
     return jsonify(ok=True, saved=saved, deleted=len(deleted), rows=_rows(db, kind, month),
                    contacts=contact_map(db), clients=_client_names(db))
+
+
+# ---------- 엑셀 내려받기·올리기 (회사 엑셀과 같은 칸 순서) ----------
+
+def _key(label):
+    """머리글 맞추기용: 괄호 안 설명·띄어쓰기는 빼고 본다 (택배사(경기,일신,로젠) → 택배사)."""
+    return re.sub(r"\s", "", re.sub(r"[(（].*?[)）]", "", str(label or "")))
+
+
+def _xlsx(kind, rows):
+    _, cols = TABLES[kind]
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "택배 이력" if kind == "ship" else "거래처 연락처"
+    ws.append(["No."] + [lb for _, lb, _, _ in cols])
+    for i, r in enumerate(rows, 1):
+        vals = []
+        for f, _, t, _ in cols:
+            v = r.get(f, "")
+            if t == "num" and re.fullmatch(r"-?\d+(\.\d+)?", str(v or "")):
+                v = float(v) if "." in str(v) else int(v)
+            vals.append(v)
+        ws.append([i] + vals)
+    for i, (_, _, _, w) in enumerate(cols, 2):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = max(8, w // 7)
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+@bp.route("/contacts/excel")
+def contacts_excel():
+    buf = _xlsx("contacts", _rows(get_db(), "contacts"))
+    return send_file(buf, as_attachment=True, download_name="거래처 연락처.xlsx")
+
+
+@bp.route("/ship/excel")
+def ship_excel():
+    month = request.args.get("month") or dt.date.today().isoformat()[:7]
+    rows = [r for r in _rows(get_db(), "ship", month) if any(r.get(f) for f in ("ship_date", "client_name"))]
+    name = "택배 이력 전체.xlsx" if month == "all" else f"택배 이력 {month}.xlsx"
+    return send_file(_xlsx("ship", rows), as_attachment=True, download_name=name)
+
+
+def read_excel(kind, data):
+    """엑셀에서 머리글 줄을 찾아(상호·출고일 등) 칸 이름으로 맞춰 읽는다. 시트 이름·칸 위치가 달라도 된다."""
+    _, cols = TABLES[kind]
+    want = {_key(lb): f for f, lb, t, _ in cols if t != "auto"}
+    want.update({"택배업체": "courier", "택배사": "courier", "배송지불": "pay", "기본배송": "pay", "업체명": "name"}
+                if kind == "contacts" else {"택배사": "courier", "배송": "pay", "업체": "client_name"})
+    if kind == "contacts":
+        want.pop("업체", None)
+    wb = openpyxl.load_workbook(io.BytesIO(data), data_only=True, read_only=True)
+    out = []
+    for ws in wb.worksheets:
+        rows = list(ws.iter_rows(values_only=True))
+        for hi, row in enumerate(rows[:20]):
+            m = {i: want[_key(v)] for i, v in enumerate(row) if _key(v) in want}
+            if len(set(m.values())) >= 3:
+                break
+        else:
+            continue
+        for row in rows[hi + 1:]:
+            rec = {}
+            for i, f in m.items():
+                v = row[i] if i < len(row) else None
+                if isinstance(v, (dt.datetime, dt.date)):
+                    v = v.strftime("%Y-%m-%d")
+                elif isinstance(v, float) and v.is_integer():
+                    v = int(v)
+                rec[f] = _clean(kind, f, "" if v is None else v)
+            if any(rec.values()):
+                out.append(rec)
+        if out:
+            break
+    return out
+
+
+def _upload(kind):
+    f = request.files.get("file")
+    back = url_for("work.ship" if kind == "ship" else "work.contacts", month=request.form.get("month") or None)
+    if not f or not f.filename:
+        flash("엑셀 파일을 골라 주세요.", "error")
+        return redirect(back)
+    try:
+        recs = read_excel(kind, f.read())
+    except Exception as exc:
+        flash(f"엑셀을 읽지 못했습니다: {exc}", "error")
+        return redirect(back)
+    if not recs:
+        flash("엑셀에서 머리글(" + ("상호·전화번호" if kind == "contacts" else "출고일·거래처명") + " 등) 줄을 찾지 못했습니다.", "error")
+        return redirect(back)
+    table, cols = TABLES[kind]
+    fields = [c for c, _, t, _ in cols if t != "auto"]
+    db = get_db()
+    have = {tuple((r[c] or "") for c in fields) for r in db.execute(f"SELECT * FROM {table}")}
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    added = skipped = 0
+    for rec in recs:
+        vals = {c: rec.get(c, "") for c in fields}
+        if kind == "ship" and not vals["receiver"]:
+            vals["receiver"] = vals["client_name"]
+        if kind == "contacts" and not vals["name"]:
+            skipped += 1
+            continue
+        key = tuple(vals[c] for c in fields)
+        if key in have:  # 같은 엑셀을 다시 올려도 두 번 들어가지 않게
+            skipped += 1
+            continue
+        have.add(key)
+        db.execute(f"INSERT INTO {table} ({', '.join(fields)}, updated_at) "
+                   f"VALUES ({', '.join(':' + c for c in fields)}, :t)", {**vals, "t": now})
+        added += 1
+    db.commit()
+    flash(f"엑셀에서 {added}줄을 넣었습니다." + (f" (이미 있거나 빈 줄 {skipped}줄은 건너뜀)" if skipped else ""))
+    if kind == "ship" and added:
+        months = sorted({r.get("ship_date", "")[:7] for r in recs if r.get("ship_date")})
+        if len(months) > 1:
+            back = url_for("work.ship", month="all")
+        elif months:
+            back = url_for("work.ship", month=months[0])
+    return redirect(back)
+
+
+@bp.route("/contacts/upload", methods=["POST"])
+def contacts_upload():
+    return _upload("contacts")
+
+
+@bp.route("/ship/upload", methods=["POST"])
+def ship_upload():
+    return _upload("ship")

@@ -12,6 +12,12 @@
     </select></form>
     {% endif %}
     <input type="search" id="ms-q" placeholder="찾기" size="14">
+    <a class="btn" href="{{ url_for('work.ship_excel', month=month) if kind == 'ship' else url_for('work.contacts_excel') }}" title="지금 보이는 목록을 엑셀로">엑셀 내려받기</a>
+    <form method="post" enctype="multipart/form-data" class="inline" id="ms-up"
+          action="{{ url_for('work.ship_upload' if kind == 'ship' else 'work.contacts_upload') }}">
+      <input type="hidden" name="month" value="{{ month }}">
+      <label class="btn" title="예전 엑셀을 골라 한꺼번에 넣기 (이미 있는 줄은 건너뜀)">엑셀 올리기<input type="file" name="file" accept=".xlsx,.xlsm" hidden onchange="this.form.submit()"></label>
+    </form>
     <span id="ms-status" class="muted small"></span>
     <button type="button" class="btn primary" id="ms-save">저장 (Ctrl+S)</button>
   </div>
