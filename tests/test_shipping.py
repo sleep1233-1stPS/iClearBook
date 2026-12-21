@@ -128,3 +128,25 @@ def test_firewall_commands_cover_block_rules():
     assert any("delete rule name=all dir=in program=C:\\Py38\\pythonw.exe" in j for j in joined)
     assert any("action=allow program=C:\\Py38\\pythonw.exe" in j for j in joined)
     assert any("localport=5000-5019,5100-5119" in j for j in joined)
+
+
+def test_closewatch_asks_only_when_all_local_windows_closed():
+    import time
+    from iclearbook import closewatch
+    closewatch.reset()
+    asked = []
+    ask = lambda: asked.append(1)
+    closewatch.page_event("a", "open", ask, grace=0.2)
+    closewatch.page_event("a", "close", ask, grace=0.2)
+    closewatch.page_event("b", "open", ask, grace=0.2)  # 다른 화면으로 넘어감
+    time.sleep(0.4)
+    assert asked == []
+    closewatch.page_event("b", "close", ask, grace=0.2)
+    time.sleep(0.4)
+    assert asked == [1]
+    closewatch.reset()
+
+
+def test_win_event_route(client):
+    assert client.post("/work/win", data="open x").status_code == 204
+    assert "sendBeacon" in client.get("/work/sheet").get_data(as_text=True)

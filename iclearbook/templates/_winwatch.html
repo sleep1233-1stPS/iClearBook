@@ -1,0 +1,10 @@
+<script>
+  (function () {  // 이 PC에서 연 창을 닫으면 프로그램이 "끌까요?" 를 묻도록 열림·닫힘을 알린다 (closewatch.py)
+    if (window.top !== window || !/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) || !navigator.sendBeacon) return;
+    var id = Math.random().toString(36).slice(2) + Date.now().toString(36), url = {{ url_for('work.win_event') | tojson }};
+    var send = function (ev) { try { navigator.sendBeacon(url, ev + ' ' + id); } catch (e) {} };
+    send('open');
+    window.addEventListener('pagehide', function () { send('close'); });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) send('open'); });
+  })();
+</script>

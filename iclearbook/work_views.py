@@ -819,6 +819,17 @@ def alive():
                     mimetype="text/plain")
 
 
+@bp.route("/win", methods=["POST"])
+def win_event():
+    """이 PC에서 연 화면이 열리고 닫힐 때 (창을 X 로 닫으면 프로그램도 끌지 묻기)."""
+    if is_local() and not current_app.testing:
+        from . import closewatch
+        ev, _, pid = request.get_data(as_text=True).partition(" ")
+        closewatch.page_event(pid.strip()[:40], ev, closewatch.make_ask(bool(current_app.config.get("WORKLOG_ONLY")),
+                                                                         current_app.config["DATABASE"]))
+    return ("", 204)
+
+
 @admin.route("/quit", methods=["POST"])
 def quit_server():
     """서버 PC 작업일지 프로그램 끄기 (검은 창 없이 켰을 때 끄는 방법)."""
