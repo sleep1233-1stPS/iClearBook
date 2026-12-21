@@ -8,6 +8,7 @@
 import io
 import json
 import os
+import ssl
 import subprocess
 import sys
 import threading
@@ -58,6 +59,18 @@ def save_conf(conf, root=None):
         json.dump(conf, f, ensure_ascii=False, indent=1)
 
 
+CA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cacert.pem")  # certifi 의 인증서 묶음 (윈도우 7은 새 인증서가 없음)
+
+
+def _context():
+    ctx = ssl.create_default_context()
+    try:
+        ctx.load_verify_locations(cafile=CA_FILE)
+    except (OSError, ssl.SSLError):
+        pass
+    return ctx
+
+
 def _get(url, token, raw=False, timeout=30):
     req = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json", "User-Agent": "iClearBook-updater",
@@ -65,7 +78,7 @@ def _get(url, token, raw=False, timeout=30):
     if token:
         req.add_header("Authorization", "Bearer " + token.strip())
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as res:
+        with urllib.request.urlopen(req, timeout=timeout, context=_context()) as res:
             data = res.read()
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403, 404):
@@ -76,7 +89,10 @@ def _get(url, token, raw=False, timeout=30):
             raise UpdateError(f"GitHub 에서 받지 못했습니다 ({exc.code}). {hint}") from exc
         raise UpdateError(f"GitHub 에서 받지 못했습니다 ({exc.code}).") from exc
     except (urllib.error.URLError, OSError) as exc:
-        raise UpdateError(f"인터넷 연결을 확인해 주세요. ({exc})") from exc
+        reason = getattr(exc, "reason", exc)
+        if "CERTIFICATE" in str(reason).upper():
+            raise UpdateError(f"보안 인증서를 확인하지 못했습니다. PC 날짜·시간이 맞는지 확인해 주세요. ({reason})") from exc
+        raise UpdateError(f"GitHub 에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요. ({reason})") from exc
     return data if raw else json.loads(data.decode("utf-8"))
 
 
