@@ -224,7 +224,7 @@
     ta.value = p; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
     try { document.execCommand('copy'); } catch (e) { /* 복사 못 해도 괜찮음 */ }
     ta.remove();
-    say('폴더를 여는 중입니다. 안 열리면 표 아래 왼쪽 "📂 폴더가 안 열리면: 등록 파일 받기"를 눌러 받은 파일을 한 번 실행하세요. 경로는 복사해 두었습니다 (탐색기 주소창에 Ctrl+V).');
+    say('폴더를 여는 중입니다. 안 열리면 표 아래 왼쪽 "🛠 문제 해결"을 보세요. 경로는 복사해 두었습니다 (탐색기 주소창에 Ctrl+V).');
   }
   // ---------- 수식·색 (칸별 또는 줄 전체) ----------
   function setMeta(r, m) {
@@ -1073,7 +1073,7 @@
     }],
     ['위 칸 내려 채우기', 'Ctrl+D', () => fillDown()],
     ['폴더 열기', 'Ctrl+클릭', () => openFolder(cellInput(sel.cr, sel.cc).value)],
-    ['폴더 안 열릴 때: 등록 파일 받기', '', () => { const a = document.querySelector('.opener-link'); if (a) a.click(); }],
+    ['폴더 안 열릴 때: 등록 파일 받기', '', () => { const a = document.querySelector('.opener-link'); if (a) location.href = a.dataset.file; }],
     null,
     ['바탕 색', 'palette:bg'],
     ['글자 색', 'palette:fg'],

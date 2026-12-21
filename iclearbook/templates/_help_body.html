@@ -1,0 +1,115 @@
+{# 문제 해결: 지금까지 실제로 겪은 문제와 조치 방법. 직원 화면(/work/help)과 설정 탭(/works/setup/help)이 같이 쓴다.
+   local = 이 PC(서버·관리자)에서 연 화면. 다른 PC(직원)에서는 직원 PC 항목만 보인다. #}
+<div class="trouble">
+<p class="muted">아래에서 증상을 찾아 순서대로 해 보세요. 그래도 안 되면 화면을 캡처해서 담당자에게 보내 주세요.</p>
+
+<h2>직원 PC</h2>
+<details class="panel" id="folder" open>
+  <summary>📂 를 눌러도 폴더가 안 열려요 (웹 검색으로 넘어가요)</summary>
+  <ol class="steps">
+    <li><a class="btn primary" href="{{ url_for('work.folder_opener') }}">폴더 열기 등록 파일 받기 (폴더열기_등록.bat)</a></li>
+    <li>받은 파일을 더블클릭해 한 번 실행합니다. 시험으로 <b>C 드라이브 창이 열리면</b> 등록된 것입니다.</li>
+    <li>크롬(엣지)을 <b>모두 닫았다가 다시</b> 켭니다.</li>
+    <li>📂 를 누르면 처음 한 번 "열까요?" 창이 뜹니다. <b>항상 허용</b>에 체크하고 열기를 누르세요.</li>
+  </ol>
+  <p class="muted small">그래도 안 되면: 📂 를 누를 때 경로가 복사되어 있으니, 탐색기 주소창에 Ctrl+V 하고 Enter.</p>
+</details>
+<details class="panel">
+  <summary>화면 위에 "새 바로가기 받기" 안내가 떠요</summary>
+  <ol class="steps">
+    <li><a class="btn" href="{{ url_for('work.launcher_stub') }}">새 바로가기 받기 (작업일지.bat)</a></li>
+    <li>받은 파일로 바탕화면의 예전 <b>작업일지.bat</b> 을 바꿔 둡니다(덮어쓰기). 다음부터는 저절로 최신으로 켜집니다.</li>
+  </ol>
+</details>
+<details class="panel">
+  <summary>작업일지가 안 열려요 ("사이트에 연결할 수 없음")</summary>
+  <ol class="steps">
+    <li><b>서버 PC</b>가 켜져 있고, 서버 PC의 <b>작업일지 검은 창</b>이 떠 있는지 확인합니다. 검은 창을 닫으면 아무도 작업일지를 쓸 수 없습니다.</li>
+    <li>서버 PC 주소가 바뀌었을 수 있습니다. 서버 PC의 작업일지 설정 › <b>직원 PC 연결</b> 탭에서 바로가기를 다시 받아 바꿔 주세요.</li>
+    <li>모든 직원 PC가 안 되면 서버 PC의 방화벽 문제일 수 있습니다(아래 서버 PC 항목).</li>
+  </ol>
+</details>
+<details class="panel">
+  <summary>화면이 예전 모양이거나 버튼이 이상해요 (업데이트 뒤)</summary>
+  <p><b>Ctrl+F5</b> 를 눌러 새로고침합니다. 그래도 같으면 작업일지 창을 닫고 바로가기로 다시 엽니다.</p>
+</details>
+<details class="panel">
+  <summary>표 글씨가 너무 크거나 작아요</summary>
+  <p>표 위에서 <b>Ctrl+마우스 휠</b>로 표만 키우고 줄입니다. <b>Ctrl+0</b> 이면 100%로 돌아옵니다.</p>
+</details>
+<details class="panel">
+  <summary>칸이 주황색이에요 / 저장할 때 "목록에 없는 값"이 떠요</summary>
+  <p>목록에 없는 이름입니다. 오타면 고치고, 새 이름이 맞으면 <b>그대로 저장</b>을 누르세요. 저장하면 다음부터 목록에 나옵니다.</p>
+</details>
+<details class="panel">
+  <summary>"다른 사람이 먼저 저장한 줄" 창이 떠요</summary>
+  <p>같은 작업을 다른 사람이 먼저 고쳤습니다. 잘 모르겠으면 <b>내 것은 아래 새 줄로 넣기</b>를 고르세요. 둘 다 남으니 나중에 하나를 지우면 됩니다.</p>
+</details>
+<details class="panel">
+  <summary>줄을 잘못 지웠어요 / 잘못 붙여넣었어요</summary>
+  <p>저장하기 전이면 <b>Ctrl+Z</b> 로 되돌립니다. 이미 저장했으면 담당자에게 알려 주세요(서버 PC에 하루 한 번 백업이 있습니다).</p>
+</details>
+<details class="panel">
+  <summary>명세서에 들어간 줄은 왜 못 고쳐요?</summary>
+  <p>이미 거래명세서에 들어간 작업은 금액이 달라지지 않게 잠겨 있습니다. 고쳐야 하면 관리자에게 알려 주세요.</p>
+</details>
+
+{% if local %}
+<h2>서버 PC (작업일지 서버)</h2>
+<details class="panel">
+  <summary>업데이트를 누르면 오류가 나요 (인증서·CERTIFICATE 오류 등)</summary>
+  <ol class="steps">
+    <li>담당자에게 받은 최신 <b>iClearBook-서버PC용.zip</b> 을 풀어, 지금 프로그램 폴더에 <b>덮어쓰기</b> 합니다. <b>data 폴더와 작업일지 저장 폴더는 그대로</b> 둡니다.</li>
+    <li>검은 창을 닫고 <b>run_worklog.bat</b> 으로 다시 켭니다. 다음부터는 업데이트 화면에서 됩니다.</li>
+  </ol>
+</details>
+<details class="panel">
+  <summary>켤 때 인터넷 익스플로러(IE)가 열려요 / 브라우저를 바꾸고 싶어요</summary>
+  <p><a href="{{ url_for('upd.page') }}#browser">업데이트 화면의 "켤 때 열 브라우저"</a>에서 크롬·엣지·파이어폭스를 고르세요.</p>
+</details>
+<details class="panel">
+  <summary>모든 직원 PC에서 작업일지가 안 열려요 (서버 PC에서는 열림)</summary>
+  <ol class="steps">
+    <li>처음 켤 때 뜬 <b>Windows 방화벽</b> 창에서 허용을 안 눌렀을 수 있습니다.</li>
+    <li>제어판 › Windows 방화벽 › <b>Windows 방화벽을 통해 프로그램 허용</b> › 설정 변경 → 목록의 <b>python</b>(또는 pythonw)에 <b>개인</b> 체크 → 확인.</li>
+    <li>목록에 없으면 작업일지 검은 창을 닫고 다시 켠 뒤, 방화벽 창이 뜨면 "개인 네트워크"에 체크하고 허용합니다.</li>
+    <li>서버 PC 주소(숫자)가 바뀌면 직원 바로가기를 다시 받아야 합니다. 공유기에서 서버 PC 주소를 고정해 두면 바뀌지 않습니다.</li>
+  </ol>
+</details>
+<details class="panel">
+  <summary>프로그램이 안 켜져요 / 검은 창에 빨간 오류가 나요</summary>
+  <p><b>run_worklog.bat</b> 을 다시 실행하면 빠진 부품을 다시 설치합니다. 그래도 같으면 검은 창을 캡처해서 담당자에게 보내 주세요.</p>
+</details>
+<details class="panel">
+  <summary>작업일지를 예전 상태로 되돌리고 싶어요</summary>
+  <p>작업일지 저장 폴더 안 <b>백업</b> 폴더에 하루 한 번 <code>작업일지_날짜.db</code> 가 남습니다. 되돌리기는 실수하면 그 뒤 기록이 사라지니 담당자와 같이 하세요.</p>
+</details>
+{% endif %}
+
+{% if local and not wl_only %}
+<h2>관리자 PC</h2>
+<details class="panel">
+  <summary>업데이트를 누르면 오류가 나요</summary>
+  <p>최신 <b>iClearBook-관리자PC용.zip</b> 을 풀어 프로그램 폴더에 덮어쓰기(<b>data 폴더는 그대로</b>) 하고 run.bat 으로 다시 켭니다.</p>
+</details>
+<details class="panel">
+  <summary>서버 작업일지가 안 들어와요</summary>
+  <ol class="steps">
+    <li>작업일지 설정 › <a href="{{ url_for('wl.folder') }}">서버 폴더에서 가져오기</a> 탭에서 폴더 경로가 맞는지, 탐색기에서 그 공유 폴더가 열리는지 확인합니다.</li>
+    <li>서버 PC가 꺼져 있으면 공유 폴더도 안 열립니다. 서버 PC를 켠 뒤 1분쯤 기다리면 저절로 가져옵니다.</li>
+  </ol>
+</details>
+<details class="panel">
+  <summary>켤 때 IE가 열려요 / 브라우저를 바꾸고 싶어요</summary>
+  <p><a href="{{ url_for('upd.page') }}#browser">업데이트 화면의 "켤 때 열 브라우저"</a>에서 고르세요.</p>
+</details>
+<details class="panel">
+  <summary>메일이 안 보내져요</summary>
+  <p><a href="{{ url_for('main.settings') }}">설정</a>의 메일 계정을 확인합니다. 다음 메일은 메일 환경설정에서 <b>IMAP/SMTP 사용</b>을 켜고, 비밀번호 칸에는 <b>앱 비밀번호</b>를 넣어야 합니다. 설정 화면의 시험 발송으로 확인하세요.</p>
+</details>
+<details class="panel">
+  <summary>장부를 예전 상태로 되돌리고 싶어요 / PC를 옮겨요</summary>
+  <p><a href="{{ url_for('main.backup_page') }}">백업</a> 화면에서 백업 파일을 골라 복원합니다. 복원 전에 지금 상태가 저절로 한 번 더 백업됩니다.</p>
+</details>
+{% endif %}
+</div>

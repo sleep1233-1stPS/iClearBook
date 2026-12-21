@@ -661,3 +661,11 @@ body.sheet-body .sheet-zoom { min-width: 3.2em; text-align: right; cursor: point
 .sheet td.path input { cursor: text; }
 .flash.warn-flash { background: #fff4e0; border-color: #f0c27a; } .flash.warn-flash[hidden] { display: none; }
 .sheet-hint .opener-link { font-weight: 600; color: #b45309; }
+.tabs a.tab-end { margin-left: auto; }
+.trouble { max-width: 900px; }
+.trouble h2 { margin: 22px 0 8px; font-size: 17px; }
+.trouble details.panel { padding: 0; margin-bottom: 8px; }
+.trouble summary { cursor: pointer; padding: 11px 16px; font-weight: 600; }
+.trouble details[open] summary { border-bottom: 1px solid #e5e9ef; }
+.trouble details > :not(summary) { margin-left: 16px; margin-right: 16px; }
+.trouble details > p { margin-top: 10px; margin-bottom: 12px; }

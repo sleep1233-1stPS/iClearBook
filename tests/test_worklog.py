@@ -362,3 +362,21 @@ def test_old_shortcut_gets_update_banner(client):
 def test_folder_opener_file(client):
     bat = client.get("/work/folder-opener.bat", environ_base={"REMOTE_ADDR": "192.168.0.30"}).data.decode("ascii")
     assert "iclearbook-open\\shell\\open\\command" in bat and 'start "" "iclearbook-open:0043003a005c"' in bat
+
+
+def test_help_page_staff_and_local(tmp_path):
+    from iclearbook import create_app
+    app = create_app({"DATABASE": str(tmp_path / "h.db"), "TESTING": True, "WORKLOG_ONLY": True})
+    c = app.test_client()
+    staff = c.get("/work/help", environ_base={"REMOTE_ADDR": "192.168.0.50"}).get_data(as_text=True)
+    assert "폴더열기_등록.bat" in staff and "서버 PC (작업일지 서버)" not in staff
+    local = c.get("/work/help").get_data(as_text=True)
+    assert "서버 PC (작업일지 서버)" in local and "관리자 PC" not in local
+    tab = c.get("/works/setup/help").get_data(as_text=True)
+    assert "문제 해결" in tab and "방화벽" in tab
+    assert c.get("/works/setup/help", environ_base={"REMOTE_ADDR": "192.168.0.50"}).status_code in (302, 403)
+
+
+def test_help_tab_admin_shows_admin_items(client):
+    html = client.get("/works/setup/help").get_data(as_text=True)
+    assert "관리자 PC" in html and "서버 폴더에서 가져오기" in html

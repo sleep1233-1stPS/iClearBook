@@ -14,6 +14,7 @@
     <a href="{{ url_for('work.index') }}" class="{{ 'on' if request.endpoint == 'work.index' }}">작업 목록·진행</a>
     <a href="{{ url_for('work.form') }}" class="{{ 'on' if request.endpoint == 'work.form' and not wid }}">한 건씩 입력</a>
     {% if wl_only and request.remote_addr in ('127.0.0.1', '::1') %}<a href="{{ url_for('wl.lists') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('wl.') }}" title="이 서버 PC에서만 보임">작업일지 설정</a>{% endif %}
+    <a href="{{ url_for('work.help_page') }}" class="{{ 'on' if request.endpoint == 'work.help_page' }}">🛠 문제 해결</a>
   </nav>
 
 </header>

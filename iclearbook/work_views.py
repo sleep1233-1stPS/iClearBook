@@ -752,6 +752,17 @@ def folder_opener():
     return _bat_response("\r\n".join(lines), "폴더열기_등록.bat")
 
 
+@bp.route("/help")
+def help_page():
+    """문제 해결 (직원도 봄). 이 PC에서 열면 서버·관리자 PC 항목도 보인다."""
+    return render_template("work_help.html", local=is_local())
+
+
+@admin.route("/help")
+def help_tab():
+    return render_template("wl_help.html", local=True, **_badge_counts(get_db()))
+
+
 @bp.route("/launcher-run.bat")
 def launcher_run():
     """바로가기가 켤 때마다 받아 실행하는 스크립트: 폴더 열기 등록 + 엣지·크롬 앱 창으로 작업일지 열기."""

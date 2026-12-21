@@ -55,7 +55,7 @@
   </section>
   <section class="panel">
     <h2>화면 표시</h2>
-    <p class="small">프로그램을 켤 때 열 브라우저(크롬·엣지·파이어폭스)는 <a href="{{ url_for('upd.page') }}#browser">업데이트 화면</a>에서 바꿉니다.</p>
+    <p class="small">프로그램을 켤 때 열 브라우저(크롬·엣지·파이어폭스)는 <a href="{{ url_for('upd.page') }}#browser">업데이트 화면</a>에서 바꿉니다. 문제가 생기면 <a href="{{ url_for('wl.help_tab') }}">🛠 문제 해결</a>을 보세요.</p>
     <label class="check"><input type="checkbox" name="side_show_due" value="1" {{ 'checked' if values.get('side_show_due') == '1' }}>
       왼쪽 거래처 목록에 미수·지불 금액 보이기 (끄면 이름만 보입니다. 거래처 화면 안의 잔액은 그대로 보입니다)</label>
   </section>
