@@ -947,7 +947,9 @@ def folder():
             wlsync.fetch(path)
             exists = True
         except Exception as exc:
-            error = f"서버 PC에 연결하지 못했습니다 ({exc}). 서버 PC 작업일지 프로그램이 켜져 있는지 확인해 주세요."
+            error = (f"서버 PC에 연결하지 못했습니다: {wlsync.server_base(path)} ({exc}). 서버 PC 작업일지 프로그램이 켜져 있는지, "
+                     f"이 PC 브라우저에서 {wlsync.server_base(path)}/work/ 가 열리는지 확인해 주세요. "
+                     "안 열리면 주소(숫자)가 직원 PC가 쓰는 주소와 같은지 보고, 다르면 코드의 숫자 부분을 직원 PC 주소로 바꿔 넣어 주세요.")
     else:
         exists = bool(path) and os.path.exists(wlsync.db_path(path))
     if exists and request.args.get("compare"):
