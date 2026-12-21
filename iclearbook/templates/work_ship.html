@@ -1,6 +1,6 @@
 {% extends "work_base.html" %}
 {% block title %}{{ '택배 이력' if kind == 'ship' else '거래처 연락처' }}{% endblock %}
-{% block body_class %} sheet-body{% endblock %}
+{% block body_class %} sheet-body ms-body{% endblock %}
 {% block content %}
 <div class="head-row sheet-head">
   <h1>{% if kind == 'ship' %}택배 이력 · {{ '전체' if month == 'all' else month[:4] ~ '년 ' ~ (month[5:] | int) ~ '월' }}{% else %}거래처 연락처{% endif %}</h1>

@@ -33,7 +33,7 @@
 
   // 표로 입력과 같은 틀: 열 머리(A, B, C…) + 제목 줄, 줄 머리(1, 2, 3…), Ctrl+휠 확대·축소, Enter 방향
   // 화면 폭에 맞춰 늘고 준다: 긴 글 칸(주소·기타·거래처 등)이 남는 폭을 나눠 갖고, 좁으면 가로 스크롤
-  const GROW = M.kind === 'ship' ? ['client_name', 'receiver', 'ledger', 'packing'] : ['name', 'address', 'note'];
+  // 창 크기에 맞춰 모든 칸이 같은 비율로 늘고 준다 (칸 너비 = 비율). 너무 좁아지면(원래의 절반) 그때부터 가로 스크롤
   const letter = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + i % 26);
   let zoom = Math.min(2, Math.max(0.5, +localStorage.getItem('sheet-zoom') || 1));
   function head() {
@@ -48,10 +48,11 @@
     table.style.setProperty('--z', zoom);
     const L = thead.rows[0].cells;
     L[0].style.width = Math.round(40 * zoom) + 'px';
-    COLS.forEach((c, i) => { L[i + 1].style.width = GROW.includes(c.f) && !(LAYOUT.w && LAYOUT.w[c.f]) ? '' : Math.round(c.w * zoom) + 'px'; });
+    const total = COLS.reduce((a, c) => a + c.w, 0);
+    COLS.forEach((c, i) => { L[i + 1].style.width = (c.w / total * 100).toFixed(3) + '%'; });
     L[L.length - 1].style.width = Math.round(30 * zoom) + 'px';
     table.style.width = '100%';
-    table.style.minWidth = Math.round((70 + COLS.reduce((a, c) => a + c.w, 0)) * zoom) + 'px';
+    table.style.minWidth = Math.round((70 + total * 0.5) * zoom) + 'px';
     const zl = document.getElementById('ms-zoom'); if (zl) zl.textContent = Math.round(zoom * 100) + '%';
     const top = thead.rows[0].getBoundingClientRect().height;
     [...thead.rows[1].cells].forEach(th => { th.style.top = top + 'px'; });
@@ -66,8 +67,8 @@
     const th = e.target.closest('th[data-c]'); if (!th || e.button !== 0) return;
     const ci = +th.dataset.c; e.preventDefault();
     if (nearRight(th, e)) {
-      const x0 = e.clientX, w0 = th.getBoundingClientRect().width / zoom;
-      const move = ev => { COLS[ci].w = Math.max(30, Math.min(800, Math.round(w0 + (ev.clientX - x0) / zoom))); LAYOUT.w = LAYOUT.w || {}; LAYOUT.w[COLS[ci].f] = COLS[ci].w; setZoom(zoom); };
+      const x0 = e.clientX, w0 = COLS[ci].w, pxPer = th.getBoundingClientRect().width / w0;  // 비율 너비라 화면 px → 비율로 바꿔 계산
+      const move = ev => { COLS[ci].w = Math.max(30, Math.min(800, Math.round(w0 + (ev.clientX - x0) / pxPer))); LAYOUT.w = LAYOUT.w || {}; LAYOUT.w[COLS[ci].f] = COLS[ci].w; setZoom(zoom); };
       const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); saveLayout(); };
       document.addEventListener('mousemove', move); document.addEventListener('mouseup', up); return;
     }
