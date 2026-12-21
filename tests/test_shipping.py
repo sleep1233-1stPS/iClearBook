@@ -111,3 +111,11 @@ def test_meta_align_saved(client):
     assert r["rows"][0]["meta"]["al"] == {"client_name": "center", "_row": "right"}
     from iclearbook.work_views import _clean_meta
     assert '"al": {"client_name": "center"}' in _clean_meta({"al": {"client_name": "center", "nope": "left"}})
+
+
+def test_launch_falls_back_to_console_off_windows():
+    import run
+    assert run.launch(False) == 2  # 윈도우가 아니면 bat 이 검은 창에서 그대로 켠다
+    bat = open("run.bat", "rb").read()
+    assert b"run.py --launch" in bat and b"\r\n" in bat and bat.isascii()
+    assert b"run.py --launch --worklog" in open("run_worklog.bat", "rb").read()

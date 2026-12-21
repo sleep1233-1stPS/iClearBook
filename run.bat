@@ -27,7 +27,15 @@ copy /y requirements.txt ".venv\req_ok.txt" >nul
 :start
 
 rem ===== 4. Start =====
-echo [3/3] Starting iClearBook. Closing this window stops the program.
+rem Start hidden (no black window). This window closes by itself once the program is up.
+echo [3/3] Starting... this window closes by itself when ready.
+".venv\Scripts\python.exe" run.py --launch
+if errorlevel 2 goto console
+if errorlevel 1 goto runfail
+goto quit
+
+:console
+echo Starting iClearBook. Closing this window stops the program.
 ".venv\Scripts\python.exe" run.py
 if errorlevel 1 goto runfail
 goto quit

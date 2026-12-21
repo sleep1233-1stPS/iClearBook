@@ -302,6 +302,51 @@ def start_common(kind, url):
         threading.Timer(1.5, lambda: browser.open_url(url)).start()
 
 
+def launch(worklog):
+    """run.bat / run_worklog.bat 에서 부른다: 물어볼 것(브라우저·작업일지 폴더)은 이 검은 창에서 묻고,
+    프로그램은 검은 창 없는 pythonw 로 따로 켠 뒤, 켜진 것을 확인하면 이 창은 닫힌다 (exit 0).
+    켜지지 않으면 기록(data/run.log)의 끝부분을 보여 주고 exit 1 → bat 이 창을 멈춰 오류를 볼 수 있게 한다."""
+    import subprocess
+    import sys
+    import time
+    kind, start = ("worklog", 5100) if worklog else ("admin", 5000)
+    pyw = os.path.join(ROOT, ".venv", "Scripts", "pythonw.exe")
+    if not os.path.exists(pyw):
+        pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    if os.name != "nt" or not os.path.exists(pyw):
+        return 2  # 숨겨 켤 수 없음: bat 이 이 창에서 그대로 켠다
+    if worklog:
+        worklog_folder()  # 처음이거나 폴더가 안 보이면 여기서 묻는다
+    browser.ask_first_time(ask=True)
+    make_desktop_shortcut(kind)
+    log = os.path.join(ROOT, "data", "run.log")
+    try:
+        before = os.path.getsize(log)
+    except OSError:
+        before = 0
+    proc = subprocess.Popen([pyw, os.path.join(ROOT, "run.py")] + (["--worklog"] if worklog else []), cwd=ROOT,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            close_fds=True, creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | NEW_PROCESS_GROUP
+    print("  켜는 중입니다... (켜지면 이 창은 저절로 닫힙니다)")
+    end = time.time() + 90
+    while time.time() < end:
+        if already_running(kind, start):
+            print("  켜졌습니다. 다음부터는 바탕화면 아이콘으로 켜면 이 창 없이 바로 열립니다.")
+            time.sleep(1.5)
+            return 0
+        if proc.poll() is not None and proc.returncode != 0:
+            break
+        time.sleep(1)
+    print("\n  [오류] 프로그램이 켜지지 않았습니다. 아래 기록을 캡처해서 보내 주세요.\n")
+    try:
+        with open(log, encoding="utf-8", errors="replace") as f:
+            f.seek(before)
+            print(f.read()[-4000:])
+    except OSError:
+        print("  (기록 파일이 없습니다)")
+    return 1
+
+
 def serve(app, host, port):
     # 자동 재시작(reloader)은 쓰지 않는다: 업데이트 중 파일이 반쯤 바뀐 상태로 다시 켜지다 꺼지는 일이 있어서.
     # 업데이트가 끝나면 selfupdate.restart_later 가 프로그램을 통째로 다시 켠다.
@@ -311,6 +356,8 @@ def serve(app, host, port):
 if __name__ == "__main__":
     import sys
     import time
+    if "--launch" in sys.argv:
+        raise SystemExit(launch("--worklog" in sys.argv))
     quiet_console()
     if os.environ.get("ICLEARBOOK_WAIT"):  # 업데이트 뒤 다시 켤 때: 앞의 프로그램이 꺼질 때까지 잠깐 기다림
         time.sleep(float(os.environ.pop("ICLEARBOOK_WAIT") or 0))

@@ -28,7 +28,15 @@ copy /y requirements.txt ".venv\req_ok.txt" >nul
 :start
 
 rem ===== 4. Start =====
-echo [3/3] Starting iClearBook WORKLOG SERVER. Staff PCs can use the worklog while this window is open.
+rem Start hidden (no black window). This window closes by itself once the program is up.
+echo [3/3] Starting... this window closes by itself when ready.
+".venv\Scripts\python.exe" run.py --launch --worklog
+if errorlevel 2 goto console
+if errorlevel 1 goto runfail
+goto quit
+
+:console
+echo Starting iClearBook WORKLOG SERVER. Staff PCs can use the worklog while this window is open.
 ".venv\Scripts\python.exe" run.py --worklog
 if errorlevel 1 goto runfail
 goto quit
