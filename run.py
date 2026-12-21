@@ -44,12 +44,13 @@ def notify(msg, title="iClearBook"):
         ctypes.windll.user32.MessageBoxW(None, msg, title, 0x40)
 
 
-def already_running(kind, start, tries=20):
+def already_running(kind, start, tries=20, timeout=0.5):
     """이미 켜져 있는 iClearBook(같은 종류)의 포트. 아이콘을 두 번 눌러도 프로그램이 둘로 켜지지 않게 한다."""
     import urllib.request
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     for port in range(start, start + tries):
         try:
-            with urllib.request.urlopen(f"http://{HOST}:{port}/work/alive", timeout=0.5) as r:
+            with opener.open(f"http://{HOST}:{port}/work/alive", timeout=timeout if port == start else 0.5) as r:
                 if r.read().decode() == f"iclearbook {kind}":
                     return port
         except Exception:
@@ -272,11 +273,17 @@ def run_worklog():
         worklog_daily_copy(app.config["DATABASE"], folder)
     except Exception as exc:
         print(f"  [작업일지 백업 실패] {exc}")
-    running = already_running("worklog", 5100)
+    running = already_running("worklog", 5100, timeout=3)
     if running:  # 이미 켜져 있음: 창만 연다
         browser.open_url(f"http://{HOST}:{running}/works/setup/")
         return
     port = free_port(5100)
+    if port != 5100:
+        # 5100 을 무언가 잡고 있는데 대답이 없다 (멈춘 예전 서버 등). 다른 번호로 켜면 직원 PC 아이콘(5100)이 안 맞아 못 쓴다.
+        notify("작업일지 서버를 켤 수 없습니다: 5100번을 멈춘 예전 서버가 잡고 있습니다.\n\n"
+               "Ctrl+Shift+Esc(작업 관리자) › 프로세스 탭에서 pythonw.exe 와 python.exe 를 모두 골라 "
+               "[프로세스 끝내기] 한 뒤, 바탕화면 아이콘으로 다시 켜 주세요.")
+        raise SystemExit(1)
     from iclearbook.work_views import lan_ip
     url = f"http://{HOST}:{port}/works/setup/"
     print(f"\n  iClearBook 작업일지 서버가 실행 중입니다. 저장 폴더: {folder}")
