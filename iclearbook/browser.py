@@ -81,3 +81,40 @@ def open_url(url, root=None):
         except OSError:
             pass
     webbrowser.open(url)
+
+
+OPENER_VBS = "\r\n".join([
+    "On Error Resume Next",
+    "Set a = WScript.Arguments",
+    "If a.Count = 0 Then WScript.Quit",
+    'u = Mid(a(0), InStr(a(0), ":") + 1)',
+    'p = ""',
+    "For k = 1 To Len(u) - 3 Step 4",
+    'p = p + ChrW(CLng("&H" + Mid(u, k, 4)))',
+    "Next",
+    'Set f = CreateObject("Scripting.FileSystemObject")',
+    'If f.FolderExists(p) Then CreateObject("Shell.Application").Explore p',
+    "",
+])
+
+
+def register_folder_opener():
+    """작업일지 표의 📂(폴더 열기)가 이 PC에서도 되게 'iclearbook-open:' 을 등록한다 (윈도우, 이 사용자만).
+    직원 PC는 작업일지.bat 이 같은 일을 한다."""
+    if os.name != "nt":
+        return
+    try:
+        import winreg
+        folder = os.path.join(os.environ.get("APPDATA", ROOT), "iClearBook")
+        os.makedirs(folder, exist_ok=True)
+        vbs = os.path.join(folder, "openfolder.vbs")
+        with open(vbs, "w", encoding="ascii", newline="") as f:
+            f.write(OPENER_VBS)
+        base = r"Software\Classes\iclearbook-open"
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base) as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "URL:iClearBook folder")
+            winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base + r"\shell\open\command") as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, f'wscript.exe "{vbs}" "%1"')
+    except Exception as exc:  # 등록 못 해도 프로그램은 그대로
+        print(f"  [폴더 열기 등록 실패] {exc}")

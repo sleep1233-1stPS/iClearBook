@@ -484,7 +484,7 @@
     const td = inp.closest && inp.closest('td.lst');
     if (td && e.clientX > td.getBoundingClientRect().right - 20) ddOpen(true);  // 칸 오른쪽 ▾ 누르면 목록
     const pt = inp.closest && inp.closest('td.path');  // 폴더 경로 칸: 오른쪽 📂 를 누르거나 Ctrl+클릭하면 폴더 열기
-    if (pt && (e.ctrlKey || e.clientX > pt.getBoundingClientRect().right - 22)) openFolder(inp.value);
+    if (pt && (e.ctrlKey || e.clientX > pt.getBoundingClientRect().right - 22)) openFolder(pt.querySelector('input').value);
   });
   document.addEventListener('mousedown', e => { if (dd.open && !ddBox.contains(e.target)) ddClose(); });
   document.getElementById('sheet-wrap').addEventListener('scroll', ddClose);

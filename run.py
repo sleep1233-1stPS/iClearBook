@@ -123,6 +123,7 @@ def run_worklog():
         print("  (윈도우 방화벽 허용 창이 뜨면 '개인 네트워크'에 체크하고 허용)")
         print("  끝내려면 이 창을 닫으세요. 이 창이 꺼져 있으면 직원들이 작업일지를 쓸 수 없습니다.\n")
         browser.ask_first_time()
+        browser.register_folder_opener()
         threading.Timer(1.5, lambda: browser.open_url(url)).start()
     app.run(host="0.0.0.0", port=port, threaded=True, debug=False, use_reloader=True,
             exclude_patterns=["*.db", "*.db-journal", "*.db-wal", "*.db-shm"])
@@ -165,5 +166,6 @@ if __name__ == "__main__":
             print("  (윈도우 방화벽 허용 창이 뜨면 '허용'을 눌러 주세요)")
         print("  끝내려면 이 창을 닫으세요.\n")
         browser.ask_first_time()
+        browser.register_folder_opener()
         threading.Timer(1.5, lambda: browser.open_url(url)).start()
     app.run(host=bind, port=port, threaded=True, debug=False, use_reloader=True, exclude_patterns=["*.db", "*.db-journal"])
