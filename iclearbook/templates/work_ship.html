@@ -13,16 +13,17 @@
     {% endif %}
     <input type="search" id="ms-q" placeholder="찾기" size="14">
     <a class="btn" href="{{ url_for('work.ship_excel', month=month) if kind == 'ship' else url_for('work.contacts_excel') }}" title="지금 보이는 목록을 엑셀로">엑셀 내려받기</a>
-    <form method="post" enctype="multipart/form-data" class="inline" id="ms-up"
+    {% if not readonly %}<form method="post" enctype="multipart/form-data" class="inline" id="ms-up"
           action="{{ url_for('work.ship_upload' if kind == 'ship' else 'work.contacts_upload') }}">
       <input type="hidden" name="month" value="{{ month }}">
       <label class="btn" title="예전 엑셀을 골라 한꺼번에 넣기 (이미 있는 줄은 건너뜀)">엑셀 올리기<input type="file" name="file" accept=".xlsx,.xlsm" hidden onchange="this.form.submit()"></label>
-    </form>
+    </form>{% endif %}
     <span id="ms-status" class="muted small"></span>
     <span id="ms-zoom" class="muted small sheet-zoom" title="표 크기: Ctrl+휠로 확대·축소, 누르거나 Ctrl+0 이면 100%">100%</span>
     <label class="small muted" title="Enter 를 누른 뒤 옮겨 갈 칸 (표로 입력과 같은 설정)">Enter 후 <select id="enter-dir"><option value="down">아래로</option><option value="right">오른쪽으로</option></select></label>
     <button type="button" class="btn" id="ms-reset" title="끌어서 바꾼 열 순서·너비·줄 높이를 처음 모양으로">열 원래대로</button>
-    <button type="button" class="btn primary" id="ms-save">저장 (Ctrl+S)</button>
+    {% if readonly %}<span class="badge" title="고치기는 서버 PC 작업일지(직원 화면)에서 합니다. 관리자 PC는 서버 폴더에서 가져온 내용을 보여 줍니다.">보기만 (서버 PC에서 가져온 내용)</span>
+    {% else %}<button type="button" class="btn primary" id="ms-save">저장 (Ctrl+S)</button>{% endif %}
   </div>
 </div>
 <div class="sheet-wrap" id="ms-wrap">
@@ -36,7 +37,7 @@
 <script>
   window.MS = {
     kind: {{ kind | tojson }}, month: {{ month | tojson }}, today: {{ today | tojson }},
-    cols: {{ cols | tojson }}, rows: {{ rows | tojson }}, lists: {{ lists | tojson }}, contacts: {{ contacts | tojson }},
+    cols: {{ cols | tojson }}, rows: {{ rows | tojson }}, lists: {{ lists | tojson }}, contacts: {{ contacts | tojson }}, readonly: {{ readonly | tojson }},
     saveUrl: {{ url_for('work.ship_save' if kind == 'ship' else 'work.contacts_save') | tojson }}
   };
 </script>

@@ -202,3 +202,29 @@ def test_server_excel_import_no_duplicates_on_admin(app, client, worklog, tmp_pa
         db = get_db()
         wlsync.auto_sync_once(db)
         assert db.execute("SELECT note FROM work_logs WHERE job_name = '바람막이'").fetchone()[0] == "직원 메모"
+
+
+def test_admin_gets_shipping_from_server_read_only(app, client, tmp_path):
+    """서버 PC에서 적은 택배·연락처를 관리자 PC가 가져와 보기만 한다."""
+    folder = tmp_path / "share"
+    folder.mkdir()
+    server, sc = _server(folder)
+    sc.post("/work/contacts/save", json={"rows": [{"name": "가나상사", "courier": "경기", "pay": "착불"}]})
+    sc.post("/work/ship/save", json={"month": "2026-12", "rows": [
+        {"ship_date": "2026-12-02", "client_name": "가나상사", "fee": "4000", "meta": {"al": {"fee": "center"}}}]})
+    # 서버 폴더 안 쓰면 관리자도 고칠 수 있음
+    assert client.post("/work/ship/save", json={"rows": [{"ship_date": "2026-12-01", "client_name": "로컬"}]}).status_code == 200
+    client.post("/works/setup/folder", data={"folder": str(folder), "auto": "1"})
+    r = client.post("/works/setup/folder/import", follow_redirects=True).get_data(as_text=True)
+    assert "택배 1줄" in r
+    a = _conn(app.config["DATABASE"])
+    rows = a.execute("SELECT client_name, fee, meta FROM wl_shipments").fetchall()
+    assert [tuple(x)[:2] for x in rows] == [("가나상사", "4000")] and "center" in rows[0]["meta"]
+    assert a.execute("SELECT courier FROM wl_contacts").fetchone()[0] == "경기"
+    page = client.get("/work/ship?month=2026-12").get_data(as_text=True)
+    assert "readonly: true" in page and "id=\"ms-save\"" not in page
+    assert client.post("/work/ship/save", json={"rows": [{"client_name": "x"}]}).status_code == 403
+    # 서버 프로그램은 계속 고칠 수 있음
+    assert sc.post("/work/ship/save", json={"rows": [{"ship_date": "2026-12-03", "client_name": "나다"}]}).status_code == 200
+    assert wlsync.auto_sync_once(a) is not None
+    assert a.execute("SELECT COUNT(*) FROM wl_shipments").fetchone()[0] == 2

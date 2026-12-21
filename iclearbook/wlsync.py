@@ -48,6 +48,18 @@ def open_folder_ro(folder):
     return conn
 
 
+def mirror_shipping(db, folder):
+    """서버 작업일지의 택배 이력·거래처 연락처를 관리자 DB로 통째로 옮긴다 (관리자 PC는 보기만)."""
+    from . import shipping
+    src = open_folder_ro(folder)
+    if src is None:
+        return None
+    try:
+        return shipping.mirror_from(db, src)
+    finally:
+        src.close()
+
+
 def _norm(v):
     if v is None:
         return ""
@@ -233,6 +245,9 @@ def auto_sync_once(db):
     real_blocked = [b for b in diff["blocked"] if not b.get("adopt")]
     now = dt.datetime.now().isoformat(timespec="seconds")
     msg = f"새 작업 {n['new']}건, 바뀐 작업 {n['changed']}건, 지워진 작업 {n['deleted']}건"
+    sh = mirror_shipping(db, folder)
+    if sh:
+        msg += f", 택배 {sh['ship']}줄·연락처 {sh['contacts']}줄"
     for k, v in (("worklog_auto_at", now), ("worklog_auto_msg", msg),
                  ("worklog_auto_blocked", str(len(real_blocked))), ("worklog_auto_error", "")):
         db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (k, v))

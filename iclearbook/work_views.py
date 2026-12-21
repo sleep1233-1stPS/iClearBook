@@ -938,8 +938,14 @@ def folder_import():
     except Exception as exc:
         flash(f"가져오지 못했습니다: {exc}", "error")
         return redirect(url_for("wl.folder"))
+    try:
+        sh = wlsync.mirror_shipping(db, path)
+    except Exception as exc:
+        sh = None
+        flash(f"택배·연락처는 가져오지 못했습니다: {exc}", "error")
     flash(f"가져왔습니다: 새 작업 {n['new']}건, 바뀐 작업 {n['changed']}건, 지워진 작업 {n['deleted']}건"
-          + (f" (명세서에 들어가 그대로 둔 작업 {len(diff['blocked'])}건)" if diff["blocked"] else ""))
+          + (f" (명세서에 들어가 그대로 둔 작업 {len(diff['blocked'])}건)" if diff["blocked"] else "")
+          + (f" · 택배 {sh['ship']}줄, 거래처 연락처 {sh['contacts']}줄" if sh else ""))
     return redirect(url_for("wl.folder"))
 
 

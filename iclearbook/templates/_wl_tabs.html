@@ -16,5 +16,7 @@
   <a href="{{ url_for('wl.access') }}" class="{{ 'on' if wl_tab == 'access' }}">{{ '직원 PC 연결' if wl_only else '직원 접속' }}</a>
   {% if wl_only %}<a href="{{ url_for('upd.page') }}" class="{{ 'on' if wl_tab == 'update' }}">업데이트{% if update_new %} <span class="badge warn-badge">새 버전</span>{% endif %}</a>{% endif %}
   {% if not wl_only %}<a href="{{ url_for('wl.folder') }}" class="{{ 'on' if wl_tab == 'folder' }}">서버 폴더에서 가져오기</a>{% endif %}
+  {% if not wl_only %}<a href="{{ url_for('work.ship') }}" target="_blank" title="서버 PC에서 가져온 택배 이력 (보기만)">택배 이력 ↗</a>
+  <a href="{{ url_for('work.contacts') }}" target="_blank" title="서버 PC에서 가져온 거래처 연락처 (보기만)">거래처 연락처 ↗</a>{% endif %}
   <a href="{{ url_for('wl.help_tab') }}" class="tab-end {{ 'on' if wl_tab == 'help' }}">🛠 문제 해결</a>
 </div>

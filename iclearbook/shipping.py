@@ -181,6 +181,36 @@ def _client_names(db):
     return sorted(names)
 
 
+def readonly(db=None):
+    """관리자 PC에서는 서버 PC에서 가져온 택배·연락처를 보기만 한다 (고치기는 서버 작업일지에서).
+    서버 폴더를 안 쓰는 관리자(한 PC로 다 쓰는 경우)는 그대로 고칠 수 있다."""
+    from flask import current_app
+    if current_app.config.get("WORKLOG_ONLY"):
+        return False
+    from . import wlsync
+    return bool(wlsync.folder_of(db or get_db()))
+
+
+def mirror_from(db, src):
+    """서버 작업일지 파일(src, 읽기 전용)의 택배·연락처를 관리자 DB에 그대로 옮긴다 (통째로 바꿈).
+    반환: {"contacts": n, "ship": n} 또는 서버에 표가 아직 없으면 None."""
+    have = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if not {"wl_contacts", "wl_shipments"} <= have:
+        return None
+    out = {}
+    for kind, (table, _) in TABLES.items():
+        mine = [r[1] for r in db.execute(f"PRAGMA table_info({table})")]
+        theirs = {r[1] for r in src.execute(f"PRAGMA table_info({table})")}
+        cols = [c for c in mine if c in theirs]
+        rows = src.execute(f"SELECT {', '.join(cols)} FROM {table}").fetchall()
+        db.execute(f"DELETE FROM {table}")
+        db.executemany(f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
+                       [tuple(r) for r in rows])
+        out[kind] = len(rows)
+    db.commit()
+    return out
+
+
 def _page(kind):
     db = get_db()
     month = request.args.get("month") or dt.date.today().isoformat()[:7]
@@ -193,7 +223,7 @@ def _page(kind):
     return render_template("work_ship.html", kind=kind, month=month, months=months,
                            cols=[{"f": f, "label": lb, "type": t, "w": w} for f, lb, t, w in cols],
                            rows=_rows(db, kind, month), lists=lists, contacts=contact_map(db),
-                           today=dt.date.today().isoformat())
+                           today=dt.date.today().isoformat(), readonly=readonly(db))
 
 
 @bp.route("/contacts")
@@ -218,6 +248,8 @@ def ship_save():
 
 def _save(kind):
     """바뀐 줄만 받아 저장: {rows: [{id 또는 없음, 칸...}], deleted: [id...]} → 저장 뒤 전체 줄."""
+    if readonly():
+        return jsonify(error="관리자 PC에서는 볼 수만 있습니다. 서버 PC 작업일지에서 고쳐 주세요."), 403
     table, cols = TABLES[kind]
     fields = [f for f, _, t, _ in cols if t != "auto"]
     data = request.get_json(silent=True) or {}
@@ -331,6 +363,9 @@ def read_excel(kind, data):
 def _upload(kind):
     f = request.files.get("file")
     back = url_for("work.ship" if kind == "ship" else "work.contacts", month=request.form.get("month") or None)
+    if readonly():
+        flash("관리자 PC에서는 볼 수만 있습니다. 엑셀 올리기는 서버 PC 작업일지에서 해 주세요.", "error")
+        return redirect(back)
     if not f or not f.filename:
         flash("엑셀 파일을 골라 주세요.", "error")
         return redirect(back)

@@ -18,10 +18,14 @@ if exist ".venv" rmdir /s /q ".venv"
 if errorlevel 1 goto venvfail
 
 :install
-rem ===== 3. Install / update packages (fast if already installed) =====
+rem ===== 3. Install / update packages (skipped when requirements.txt is unchanged) =====
+if exist ".venv\req_ok.txt" fc /b requirements.txt ".venv\req_ok.txt" >nul 2>&1 && goto start
 echo [2/3] Checking packages... (first time takes 1-2 minutes)
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r requirements.txt
 if errorlevel 1 goto pipfail
+copy /y requirements.txt ".venv\req_ok.txt" >nul
+
+:start
 
 rem ===== 4. Start =====
 echo [3/3] Starting iClearBook WORKLOG SERVER. Staff PCs can use the worklog while this window is open.

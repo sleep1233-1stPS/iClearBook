@@ -18,12 +18,12 @@
     const out = order.map(f => by[f]);
     out.forEach(c => {
       const w = LAYOUT.w && LAYOUT.w[c.f]; if (w >= 30 && w <= 800) c.w = w;
-      c.list = LIST_OF[c.type] || null; c.ro = c.type === 'auto';
+      c.list = M.readonly ? null : (LIST_OF[c.type] || null); c.ro = M.readonly || c.type === 'auto';
     });
     return out;
   })();
   const NC = () => COLS.length;
-  const EDIT = COLS.filter(c => !c.ro).map(c => c.f);
+  const EDIT = COLS.filter(c => c.type !== 'auto').map(c => c.f);
   let rows = [];
   const removed = [];   // 지웠지만 아직 저장 안 한 (저장된) 줄
   const undoStack = []; // 지운 줄 되돌리기 [{items: [{r, at}]}]
@@ -309,6 +309,7 @@
   }
   // 바탕·글자 색: 칸별, 줄 번호로 줄 전체를 골랐으면 줄 전체(_row)
   function colorRange(kind, color) {
+    if (M.readonly) { say('관리자 PC에서는 볼 수만 있습니다.', 'warn'); return; }
     const g = range(), whole = g.c1 === 0 && g.c2 === NC() - 1;
     let n = 0;
     for (let ri = g.r1; ri <= g.r2; ri++) {
@@ -638,6 +639,7 @@
     return out;
   }
   function pasteText(text) {
+    if (M.readonly) return;
     let lines = parseTSV(text);
     const ri = sel.cr; let ci = sel.cc;
     // No. 칸부터 복사했으면(첫 값이 번호, 칸 수가 하나 더 많음) 첫 값은 건너뛴다
@@ -668,7 +670,8 @@
   });
 
   // ---------- 줄 넣기·지우기·되돌리기 ----------
-  function insertRows() {  // 고른 줄 위에 빈 줄 (저장하면 출고일 순서로 정리됨)
+  function insertRows() {
+    if (M.readonly) { say('관리자 PC에서는 볼 수만 있습니다.', 'warn'); return; }  // 고른 줄 위에 빈 줄 (저장하면 출고일 순서로 정리됨)
     const g = range(), n = selRows().length || 1;
     for (let i = 0; i < n; i++) addRow(null, g.r1);
     renumber();
@@ -678,6 +681,7 @@
   }
   // 줄 지우기: 바로 지우고(화면에서), 저장할 때 서버에서도 지운다. 저장 전에는 Ctrl+Z 로 되돌리기
   function deleteRows() {
+    if (M.readonly) { say('관리자 PC에서는 볼 수만 있습니다.', 'warn'); return; }
     const target = selRows().filter(r => r.id || !isBlank(r));
     if (!target.length) { say('지울 줄을 먼저 고르세요 (왼쪽 줄 번호를 누르거나 Shift+Space).', 'warn'); return; }
     const first = rows.indexOf(target[0]), items = target.map(r => ({ r, at: rows.indexOf(r) }));
@@ -779,6 +783,7 @@
 
   // ---------- 저장 ----------
   async function save() {
+    if (M.readonly) { say('관리자 PC에서는 볼 수만 있습니다. 서버 PC 작업일지에서 고쳐 주세요.', 'warn'); return; }
     const changed = dirtyRows();
     if (!changed.length && !removed.length) { say('바뀐 것이 없습니다.'); return; }
     say('저장 중…');
@@ -799,7 +804,7 @@
       say('저장하지 못했습니다. 서버 PC가 켜져 있는지 확인하고 다시 눌러 주세요.', 'warn');
     }
   }
-  document.getElementById('ms-save').addEventListener('click', save);
+  const saveBtn = document.getElementById('ms-save'); if (saveBtn) saveBtn.addEventListener('click', save);
   document.addEventListener('keydown', e => { if (e.ctrlKey && (e.key === 's' || e.key === 'S') && !table.contains(e.target)) { e.preventDefault(); save(); } });
   window.addEventListener('beforeunload', e => { if (dirtyRows().length || removed.length) { e.preventDefault(); e.returnValue = ''; } });
 
