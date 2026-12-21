@@ -224,7 +224,7 @@
     ta.value = p; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
     try { document.execCommand('copy'); } catch (e) { /* 복사 못 해도 괜찮음 */ }
     ta.remove();
-    say('폴더를 여는 중입니다. 안 열리면 작업일지.bat 을 새로 받아 한 번 실행하세요. 경로는 복사해 두었습니다 (탐색기 주소창에 Ctrl+V).');
+    say('폴더를 여는 중입니다. 안 열리면 아래 "폴더 열기 등록 파일"을 받아 한 번 실행하세요. 경로는 복사해 두었습니다 (탐색기 주소창에 Ctrl+V).');
   }
   // ---------- 수식·색 (칸별 또는 줄 전체) ----------
   function setMeta(r, m) {

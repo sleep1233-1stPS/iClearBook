@@ -687,6 +687,28 @@ def _launcher_stub(base):
     ])
 
 
+_OPENER_LINES = [
+    # 작업일지 표의 폴더 경로(\\서버\공유\...)를 눌러 탐색기로 열 수 있게 'iclearbook-open:' 을 이 PC에 등록한다.
+    # 경로는 16진수로 넘어오고, 폴더일 때만 탐색기로 연다(파일 실행 안 함). 관리자 권한 필요 없음(HKCU).
+    'set "D=%APPDATA%\\iClearBook"',
+    'if not exist "%D%" mkdir "%D%"',
+    'set "V=%D%\\openfolder.vbs"',
+    '> "%V%" echo On Error Resume Next',
+    '>> "%V%" echo Set a = WScript.Arguments',
+    '>> "%V%" echo If a.Count = 0 Then WScript.Quit',
+    '>> "%V%" echo u = Mid(a(0), InStr(a(0), ":") + 1)',
+    '>> "%V%" echo p = ""',
+    '>> "%V%" echo For k = 1 To Len(u) - 3 Step 4',
+    '>> "%V%" echo p = p + ChrW(CLng("&H" + Mid(u, k, 4)))',
+    '>> "%V%" echo Next',
+    '>> "%V%" echo Set f = CreateObject("Scripting.FileSystemObject")',
+    '>> "%V%" echo If f.FolderExists(p) Then CreateObject("Shell.Application").Explore p',
+    'reg add "HKCU\\Software\\Classes\\iclearbook-open" /ve /d "URL:iClearBook folder" /f >nul',
+    'reg add "HKCU\\Software\\Classes\\iclearbook-open" /v "URL Protocol" /d "" /f >nul',
+    'reg add "HKCU\\Software\\Classes\\iclearbook-open\\shell\\open\\command" /ve /d "wscript.exe \\"%V%\\" \\"%%1\\"" /f >nul',
+]
+
+
 def _launcher_run(url):
     return "\r\n".join([
         "@echo off",
@@ -699,24 +721,7 @@ def _launcher_run(url):
         '"%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" '
         '"%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" '
         '"%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe") do if not defined B if exist %%P set "B=%%~P"',
-        # 작업일지 표의 폴더 경로(\\서버\공유\...)를 눌러 탐색기로 열 수 있게 'iclearbook-open:' 을 이 PC에 등록한다.
-        # 경로는 16진수로 넘어오고, 폴더일 때만 탐색기로 연다(파일 실행 안 함). 관리자 권한 필요 없음(HKCU).
-        'set "D=%APPDATA%\\iClearBook"',
-        'if not exist "%D%" mkdir "%D%"',
-        'set "V=%D%\\openfolder.vbs"',
-        '> "%V%" echo On Error Resume Next',
-        '>> "%V%" echo Set a = WScript.Arguments',
-        '>> "%V%" echo If a.Count = 0 Then WScript.Quit',
-        '>> "%V%" echo u = Mid(a(0), InStr(a(0), ":") + 1)',
-        '>> "%V%" echo p = ""',
-        '>> "%V%" echo For k = 1 To Len(u) - 3 Step 4',
-        '>> "%V%" echo p = p + ChrW(CLng("&H" + Mid(u, k, 4)))',
-        '>> "%V%" echo Next',
-        '>> "%V%" echo Set f = CreateObject("Scripting.FileSystemObject")',
-        '>> "%V%" echo If f.FolderExists(p) Then CreateObject("Shell.Application").Explore p',
-        'reg add "HKCU\\Software\\Classes\\iclearbook-open" /ve /d "URL:iClearBook folder" /f >nul',
-        'reg add "HKCU\\Software\\Classes\\iclearbook-open" /v "URL Protocol" /d "" /f >nul',
-        'reg add "HKCU\\Software\\Classes\\iclearbook-open\\shell\\open\\command" /ve /d "wscript.exe \\"%V%\\" \\"%%1\\"" /f >nul',
+        *_OPENER_LINES,
         'if defined B (start "" "%B%" --app=%URL% --window-size=1400,900) else (start "" "%URL%")',
         "",
     ])
@@ -733,6 +738,18 @@ def launcher():
 def launcher_stub():
     """직원 PC에서 바로 받는 바로가기 (옛 바로가기로 열었을 때 '새로 받기')."""
     return _bat_response(_launcher_stub(f"http://{request.host}"), "작업일지.bat")
+
+
+@bp.route("/folder-opener.bat")
+def folder_opener():
+    """폴더 열기(📂)만 이 PC에 등록하는 파일. 등록한 뒤 C 드라이브를 열어 되는지 바로 보여 준다."""
+    lines = ["@echo off", "rem iClearBook: register folder opener (iclearbook-open:) for this Windows user.",
+             *_OPENER_LINES,
+             'start "" "iclearbook-open:0043003a005c"',
+             "echo.", "echo  Done. If the C: drive window opened, folder links in the worklog will work.",
+             "echo  Restart Chrome once (close all Chrome windows) before using the folder icon.",
+             "pause", ""]
+    return _bat_response("\r\n".join(lines), "폴더열기_등록.bat")
 
 
 @bp.route("/launcher-run.bat")

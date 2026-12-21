@@ -357,3 +357,8 @@ def test_old_shortcut_gets_update_banner(client):
     r = client.get("/work/launcher", environ_base=remote)
     assert r.status_code == 200 and "launcher-run.bat" in r.data.decode("ascii")
     assert client.get("/work/launcher-run.bat", environ_base=remote).status_code == 200
+
+
+def test_folder_opener_file(client):
+    bat = client.get("/work/folder-opener.bat", environ_base={"REMOTE_ADDR": "192.168.0.30"}).data.decode("ascii")
+    assert "iclearbook-open\\shell\\open\\command" in bat and 'start "" "iclearbook-open:0043003a005c"' in bat
