@@ -57,7 +57,7 @@ def already_running(kind, start, tries=20):
     return None
 
 
-SHORTCUT_VERSION = "1"  # 아이콘 모양·바로가기 내용을 바꾸면 올린다 (한 번 더 만들어 덮어씀)
+SHORTCUT_VERSION = "2"  # 아이콘 모양·바로가기 내용을 바꾸면 올린다 (한 번 더 만들어 덮어씀)
 
 
 def make_desktop_shortcut(kind):
@@ -75,11 +75,16 @@ def make_desktop_shortcut(kind):
                        else ("iClearBook", "admin.ico", ""))
     import subprocess
     import tempfile
+    # 아이콘은 pythonw(검은 창 없는 파이썬)를 바로 켠다 (wscript 를 거치면 윈도우7에서 '저장소 부족' 오류가 난 적이 있음)
+    import sys
+    pyw = os.path.join(ROOT, ".venv", "Scripts", "pythonw.exe")
+    if not os.path.exists(pyw):
+        pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     vbs = "\r\n".join([
         'Set sh = CreateObject("WScript.Shell")',
         f'Set l = sh.CreateShortcut(sh.SpecialFolders("Desktop") & "\\{name}.lnk")',
-        'l.TargetPath = sh.ExpandEnvironmentStrings("%WINDIR%") & "\\System32\\wscript.exe"',
-        f'l.Arguments = """{os.path.join(ROOT, "start_hidden.vbs")}"" {arg}"',
+        f'l.TargetPath = "{pyw}"',
+        f'l.Arguments = """{os.path.join(ROOT, "run.py")}"" {arg}"',
         f'l.WorkingDirectory = "{ROOT}"',
         f'l.IconLocation = "{os.path.join(ROOT, "iclearbook", "static", "icons", icon)},0"',
         f'l.Description = "{name}"',
@@ -294,7 +299,10 @@ def serve(app, host, port):
 
 if __name__ == "__main__":
     import sys
+    import time
     quiet_console()
+    if os.environ.get("ICLEARBOOK_WAIT"):  # 업데이트 뒤 다시 켤 때: 앞의 프로그램이 꺼질 때까지 잠깐 기다림
+        time.sleep(float(os.environ.pop("ICLEARBOOK_WAIT") or 0))
     if "--worklog" in sys.argv:
         run_worklog()
         raise SystemExit

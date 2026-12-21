@@ -215,18 +215,23 @@ def check_in_background(root=None):
 
 def restart_later(worklog, root=None, delay=1.5):
     """업데이트가 끝나면 프로그램을 통째로 다시 켠다 (검은 창 없이 켠 경우에도 직접 끄고 켤 필요 없게).
-    도우미(cmd)가 3초쯤 기다렸다가 start_hidden.vbs 로 새로 켜고, 지금 프로그램은 응답을 보낸 뒤 꺼진다.
-    다시 켤 땐 브라우저 창을 새로 열지 않는다(ICLEARBOOK_NO_BROWSER): 보던 화면이 스스로 새로 고친다."""
+    새 프로그램(pythonw, 검은 창 없음)을 바로 띄우되 4초 기다렸다 켜게 하고(ICLEARBOOK_WAIT), 지금 것은 응답을 보낸 뒤 꺼진다.
+    다시 켤 땐 브라우저 창을 새로 열지 않는다(ICLEARBOOK_NO_BROWSER): 보던 화면이 스스로 새로 고친다.
+    (처음엔 cmd → wscript 로 켰는데, 윈도우7에서 'Windows Script Host 실행 실패 - 저장소 부족' 오류가 나서 바꿈)"""
     import subprocess
+    import sys
     import threading
     root = root or ROOT
     if os.name != "nt":
         return False
-    vbs = os.path.join(root, "start_hidden.vbs")
-    arg = " --worklog" if worklog else ""
-    cmd = f'ping -n 4 127.0.0.1 >nul & wscript.exe //nologo "{vbs}"{arg}'
-    env = dict(os.environ, ICLEARBOOK_NO_BROWSER="1")
-    subprocess.Popen(["cmd", "/c", cmd], cwd=root, env=env,
-                     creationflags=0x08000000 | 0x00000200)  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+    exe = sys.executable
+    pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
+    venv_pyw = os.path.join(root, ".venv", "Scripts", "pythonw.exe")
+    exe = venv_pyw if os.path.exists(venv_pyw) else (pyw if os.path.exists(pyw) else exe)
+    args = [exe, os.path.join(root, "run.py")] + (["--worklog"] if worklog else [])
+    env = dict(os.environ, ICLEARBOOK_NO_BROWSER="1", ICLEARBOOK_WAIT="4")
+    subprocess.Popen(args, cwd=root, env=env, close_fds=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     threading.Timer(delay, os._exit, (0,)).start()
     return True
