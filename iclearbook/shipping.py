@@ -16,7 +16,7 @@ import openpyxl
 from flask import flash, jsonify, redirect, render_template, request, send_file, url_for
 
 from .db import get_db
-from .work_views import _COLOR, _FX, _load_meta, bp
+from .work_views import _ALIGN, _COLOR, _FX, _load_meta, bp
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS wl_contacts (
@@ -117,13 +117,13 @@ def ledger_text(r):
 
 
 def clean_meta(kind, m):
-    """표 꾸밈 정보(표로 입력과 같음): fx 칸별 수식, bg/fg 칸별 또는 줄 전체('_row') 색."""
+    """표 꾸밈 정보(표로 입력과 같음): fx 칸별 수식, bg/fg 칸별 또는 줄 전체('_row') 색, al 정렬."""
     import json
     if not isinstance(m, dict):
         return ""
     keys = {f for f, *_ in TABLES[kind][1]}
     out = {}
-    for part, ok in (("fx", _FX), ("bg", _COLOR), ("fg", _COLOR)):
+    for part, ok in (("fx", _FX), ("bg", _COLOR), ("fg", _COLOR), ("al", _ALIGN)):
         d = m.get(part)
         if isinstance(d, dict):
             good = {k: v for k, v in d.items()

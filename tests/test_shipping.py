@@ -103,3 +103,11 @@ def test_shortcut_script_no_wsh_host():
     s = run.shortcut_script("iClearBook 작업일지 서버", r"C:\p\pythonw.exe", '"C:\\p\\run.py" --worklog', r"C:\p", r"C:\it's\server.ico")
     assert "wscript.exe" not in s.lower() and "cscript" not in s.lower()
     assert "'C:\\it''s\\server.ico,0'" in s and "$l.Save()" in s
+
+
+def test_meta_align_saved(client):
+    r = client.post("/work/ship/save", json={"month": "2026-01", "rows": [
+        {"ship_date": "2026-01-04", "client_name": "가나상사", "meta": {"al": {"client_name": "center", "_row": "right", "qty": "middle"}}}]}).get_json()
+    assert r["rows"][0]["meta"]["al"] == {"client_name": "center", "_row": "right"}
+    from iclearbook.work_views import _clean_meta
+    assert '"al": {"client_name": "center"}' in _clean_meta({"al": {"client_name": "center", "nope": "left"}})

@@ -248,7 +248,7 @@
   // ---------- 수식·색 (칸별 또는 줄 전체) ----------
   function setMeta(r, m) {
     m = m || {};
-    r.meta = { fx: Object.assign({}, m.fx), bg: Object.assign({}, m.bg), fg: Object.assign({}, m.fg) };
+    r.meta = { fx: Object.assign({}, m.fx), bg: Object.assign({}, m.bg), fg: Object.assign({}, m.fg), al: Object.assign({}, m.al) };
     r.origMeta = JSON.stringify(r.meta);
   }
   function recalcDirty(r) {
@@ -261,6 +261,7 @@
       td.classList.toggle('cbg', !!bg);
       if (bg) td.style.setProperty('--cbg', bg); else td.style.removeProperty('--cbg');
       inp.style.color = fg;
+      inp.style.textAlign = (m.al && (m.al[c.f] || m.al._row)) || '';  // 칸 정렬 (없으면 기본: 숫자 오른쪽, 글자 왼쪽)
       td.classList.toggle('fx', !!m.fx[c.f]);
       if (m.fx[c.f]) td.title = '수식 ' + m.fx[c.f] + ' (두 번 누르거나 F2 로 보기)';
     });
@@ -281,7 +282,9 @@
       else for (let ci = Math.max(1, g.c1); ci <= g.c2; ci++) { const f = COLS[ci].f; if (color) part[f] = color; else delete part[f]; }
       recalcDirty(r); validate(r); paintMeta(r); n++;
     }
-    say(n ? `${n}줄에 ${kind === 'bg' ? '바탕' : '글자'} 색을 ${color ? '넣었습니다' : '지웠습니다'}. 저장(Ctrl+S)해야 남습니다.` : '빈 줄에는 색을 넣을 수 없습니다.', n ? '' : 'warn');
+    const what = kind === 'al' ? (color ? `정렬을 ${({ left: '왼쪽으로', center: '가운데로', right: '오른쪽으로' })[color]} 바꿨습니다` : '정렬을 기본으로 되돌렸습니다')
+      : `${kind === 'bg' ? '바탕' : '글자'} 색을 ${color ? '넣었습니다' : '지웠습니다'}`;
+    say(n ? `${n}줄의 ${what}. 저장(Ctrl+S)해야 남습니다.` : '빈 줄에는 꾸밈을 넣을 수 없습니다.', n ? '' : 'warn');
   }
   // 엑셀처럼 =55+12, +55+12 → 67 (작업량 칸은 55+12 처럼 앞 기호 없이도). 사칙연산·괄호만, 계산 못 하면 그대로 둠
   function formula(text, numCol) {
@@ -1080,6 +1083,7 @@
   }
   const BG_COLORS = [['', '색 없음'], ['#fff2a8', '노랑'], ['#ffd8a8', '주황'], ['#c9f0c9', '초록'], ['#cfe3ff', '파랑'],
     ['#ffd0e0', '분홍'], ['#e4d4ff', '보라'], ['#e0e0e0', '회색']];
+  const ALIGNS = [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽'], ['', '기본']];
   const FG_COLORS = [['', '기본'], ['#d00000', '빨강'], ['#1f4fd1', '파랑'], ['#138a36', '초록'], ['#d96b00', '주황'],
     ['#7b2fbf', '보라'], ['#8a8a8a', '회색']];
   const MENU = [
@@ -1098,6 +1102,7 @@
     null,
     ['바탕 색', 'palette:bg'],
     ['글자 색', 'palette:fg'],
+    ['정렬', 'palette:al'],
     ['내용 지우기', 'Delete', () => clearRange()],
     null,
     ['줄 전체 고르기', 'Shift+Space', () => selectRows()],
@@ -1115,10 +1120,10 @@
         const kind = m[1].slice(8), row = document.createElement('div');
         row.className = 'mi-pal';
         const lab = document.createElement('span'); lab.textContent = m[0]; row.appendChild(lab);
-        (kind === 'bg' ? BG_COLORS : FG_COLORS).forEach(([col, name]) => {
+        (kind === 'bg' ? BG_COLORS : kind === 'al' ? ALIGNS : FG_COLORS).forEach(([col, name]) => {
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'sw' + (col ? '' : ' none'); b.title = name;
-          if (kind === 'bg') b.style.background = col || '#fff'; else { b.style.color = col || '#1d2433'; b.textContent = '가'; }
+          if (kind === 'al') { b.className = 'sw txt'; b.textContent = name; } else if (kind === 'bg') b.style.background = col || '#fff'; else { b.style.color = col || '#1d2433'; b.textContent = '가'; }
           b.addEventListener('mousedown', ev => { ev.preventDefault(); hideMenu(); colorRange(kind, col); });
           row.appendChild(b);
         });

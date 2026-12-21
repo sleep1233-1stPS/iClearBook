@@ -288,6 +288,7 @@ def _sheet_row(r, locked):
 
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 _FX = re.compile(r"[=+]?[\d.,+\-*/() ×÷xX]{1,200}")
+_ALIGN = re.compile(r"left|center|right")
 
 
 def _load_meta(text):
@@ -299,12 +300,12 @@ def _load_meta(text):
 
 
 def _clean_meta(m):
-    """표 입력의 꾸밈 정보: fx(칸별 수식), bg/fg(칸별 또는 줄 전체 '_row' 의 바탕·글자 색)."""
+    """표 입력의 꾸밈 정보: fx(칸별 수식), bg/fg(칸별 또는 줄 전체 '_row' 의 바탕·글자 색), al(정렬)."""
     out = {}
     if not isinstance(m, dict):
         return ""
     keys = set(wlg.WORK_FIELDS) | {"sample"}
-    for kind, ok in (("fx", _FX), ("bg", _COLOR), ("fg", _COLOR)):
+    for kind, ok in (("fx", _FX), ("bg", _COLOR), ("fg", _COLOR), ("al", _ALIGN)):
         part = m.get(kind)
         if not isinstance(part, dict):
             continue

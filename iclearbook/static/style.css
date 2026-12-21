@@ -700,3 +700,4 @@ body.sheet-body.ms-body .sheet-head { flex-wrap: wrap; row-gap: 6px; }
 body.sheet-body.ms-body .sheet-tools { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; flex: 1 1 auto; min-width: 0; }
 body.sheet-body.ms-body .sheet-hint { white-space: normal; }
 .sheet.ms td input { min-width: 0; text-overflow: ellipsis; }
+.sheet-menu .mi-pal .sw.txt { width: auto; padding: 0 6px; font-weight: 400; font-size: 12px; }
