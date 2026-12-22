@@ -154,7 +154,8 @@
     rh.className = 'rh'; tr.appendChild(rh); r.rh = rh;
     COLS.forEach((c, ci) => {
       const td = document.createElement('td'), inp = document.createElement('input');
-      inp.value = d[c.f] == null ? '' : String(d[c.f]);
+      const raw = d[c.f] == null ? '' : String(d[c.f]);
+      inp.value = shown(ci, raw);
       inp.dataset.c = ci;
       inp.spellcheck = false;
       inp.autocomplete = 'off';
@@ -163,7 +164,7 @@
       if (c.list) td.classList.add('lst');
       td.className += ' ' + fcls(ci);
       td.appendChild(inp); tr.appendChild(td); r.inputs.push(inp);
-      r.vals[c.f] = r.orig[c.f] = inp.value;
+      r.vals[c.f] = r.orig[c.f] = raw;
     });
     if (r.locked) { tr.className = 'locked'; tr.title = '거래명세서에 들어간 작업이라 고칠 수 없습니다'; }
     if (at != null && rows[at]) { tbody.insertBefore(tr, rows[at].tr); rows.splice(at, 0, r); }
@@ -230,18 +231,31 @@
     const n = (t.match(/\d+/g) || []).map(Number), [Y, M] = DATA.month.split('-').map(Number);
     let y, m, d;
     if (n.length >= 3) [y, m, d] = [n[0] < 100 ? 2000 + n[0] : n[0], n[1], n[2]];
-    else if (n.length === 2) [y, m, d] = [Y, n[0], n[1]];
+    else if (n.length === 2) [y, m, d] = [Y + (n[0] - M > 6 ? -1 : M - n[0] > 6 ? 1 : 0), n[0], n[1]];  // 12월 표에 1/5 = 다음 해
     else if (n.length === 1 && t.length) [y, m, d] = [Y, M, n[0]];
     else return null;
     const dt = new Date(y, m - 1, d);
     if (dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
     return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   }
-  tbody.addEventListener('focusout', e => {  // 날짜 칸을 떠나면 2026-12-20 모양으로 바꿔 보여 준다
+  // 날짜는 월/일로만 보여 준다 (해는 위에 보임, 사용자 요청 2026-12-22). 저장·복사는 2026-12-22 그대로.
+  // 표의 해와 다른 해면 2027/1/5 처럼 해까지 보여 준다
+  function shown(ci, v) {
+    if (!COLS[ci] || COLS[ci].type !== 'date') return v;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+    if (!m) return v;
+    const md = (+m[2]) + '/' + (+m[3]);
+    return +m[1] === +DATA.month.slice(0, 4) ? md : m[1] + '/' + md;
+  }
+  tbody.addEventListener('focusout', e => {  // 날짜 칸을 떠나면 날짜로 바꿔 월/일로 보여 준다
     const inp = e.target, r = inp.tagName === 'INPUT' && rowOf(inp);
     if (!r || r.locked) return;
     const ci = +inp.dataset.c;
-    if (COLS[ci].type === 'date' && inp.value.trim()) { const iso = isoDate(inp.value); if (iso && iso !== inp.value) setVal(r, ci, iso, true); return; }
+    if (COLS[ci].type === 'date' && inp.value.trim()) {
+      const cur = r.vals[COLS[ci].f];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(cur) && inp.value === shown(ci, cur)) return;  // 안 고침
+      const iso = isoDate(inp.value); if (iso) setVal(r, ci, iso, true); return;
+    }
     const f = COLS[ci].f, text = inp.value.trim(), res = formula(text, COLS[ci].type === 'num');
     if (res !== null && res !== text) {  // 수식은 기억하고 칸에는 결과를 보여 준다 (두 번 누르거나 F2 면 수식이 보임)
       r.meta.fx[f] = text[0] === '=' ? text : '=' + text.replace(/^\+/, '');
@@ -361,7 +375,8 @@
     const c = COLS[ci];
     if (c.type === 'flag') value = /^(1|o|y|v|✓|√|샘플|서비스|테스트|예|true)$/i.test(String(value).trim()) ? '샘플' : '';
     const wasBlank = !r.id && isBlank(r);
-    r.inputs[ci].value = value;
+    if (c.type === 'date' && noDefaults && value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) { const iso = isoDate(value); if (iso) value = iso; }  // 붙여넣은 12/22 등
+    const sv = shown(ci, value); if (r.inputs[ci].value !== sv) r.inputs[ci].value = sv;
     r.vals[c.f] = value;
     if (!noDefaults && wasBlank && value) {  // 빈 줄에 처음 쓰면(붙여넣기 말고) 일자·작성자를 채워 둔다
       if (c.f !== 'work_date' && !r.vals.work_date) setVal(r, colIdx('work_date'), DATA.today);
@@ -443,7 +458,7 @@
     const ri = rows.indexOf(r), ci = +inp.dataset.c;
     const g = range();
     if (!(ri >= g.r1 && ri <= g.r2 && ci >= g.c1 && ci <= g.c2)) { sel.ar = sel.fr = sel.cr = ri; sel.ac = sel.fc = sel.cc = ci; setEdit(false); paint(); }
-    focusValue = inp.value;
+    focusValue = r.vals[COLS[ci].f];
     const c = COLS[ci];
   });
   tbody.addEventListener('mousedown', e => {
@@ -611,7 +626,7 @@
   });
   tbody.addEventListener('change', e => {  // 목록에서 고른 값
     const inp = e.target, r = rowOf(inp);
-    if (r && inp.value !== r.vals[COLS[+inp.dataset.c].f]) setVal(r, +inp.dataset.c, inp.value);
+    if (r && inp.value !== shown(+inp.dataset.c, r.vals[COLS[+inp.dataset.c].f])) setVal(r, +inp.dataset.c, inp.value);
   });
 
   table.addEventListener('keydown', e => {
@@ -701,7 +716,8 @@
       case 'Escape': {
         e.preventDefault();
         const r = rowOf(inp);
-        if (inp.value !== focusValue) setVal(r, +inp.dataset.c, focusValue, true, true);
+        const fci = +inp.dataset.c;
+        if (r.vals[COLS[fci].f] !== focusValue || inp.value !== shown(fci, focusValue)) setVal(r, fci, focusValue, true, true);
         setEdit(false); inp.select(); return;
       }
       case 'Delete': case 'Backspace':
@@ -718,7 +734,7 @@
     const g = range();
     const src = g.r1 === g.r2 ? step(g.r1, -1) : g.r1, from = g.r1 === g.r2 ? g.r1 : g.r1 + 1;
     if (src === g.r1 && g.r1 === g.r2) return;
-    for (let i = from; i <= g.r2; i++) if (vis(i)) for (let j = g.c1; j <= g.c2; j++) setVal(rows[i], j, rows[src].inputs[j].value);
+    for (let i = from; i <= g.r2; i++) if (vis(i)) for (let j = g.c1; j <= g.c2; j++) setVal(rows[i], j, COLS[j].type === 'date' ? rows[src].vals[COLS[j].f] : rows[src].inputs[j].value);
     cellInput(sel.cr, sel.cc).select();
   }
 
@@ -732,11 +748,12 @@
       for (let i = g.r1; i <= g.r2; i++) {
         if (!vis(i)) continue;
         const line = [];
-        for (let j = g.c1; j <= g.c2; j++) line.push(rows[i].inputs[j].value);
+        for (let j = g.c1; j <= g.c2; j++) line.push(COLS[j].type === 'date' ? rows[i].vals[COLS[j].f] : rows[i].inputs[j].value);  // 날짜는 해까지
         out.push(line.join('\t'));
       }
       text = out.join('\r\n');
-    } else if (inp.selectionStart === inp.selectionEnd) text = inp.value;
+    } else if (COLS[+inp.dataset.c] && COLS[+inp.dataset.c].type === 'date' && !editMode && rowOf(inp)) text = rowOf(inp).vals[COLS[+inp.dataset.c].f];  // 날짜는 해까지 복사
+    else if (inp.selectionStart === inp.selectionEnd) text = inp.value;
     else return;
     e.clipboardData.setData('text/plain', text);
     e.preventDefault();
@@ -908,7 +925,7 @@
     r.locked = !!d.locked;
     COLS.forEach((c, ci) => {
       const v = d[c.f] == null ? '' : String(d[c.f]);
-      r.inputs[ci].value = v; r.vals[c.f] = r.orig[c.f] = v;
+      r.inputs[ci].value = shown(ci, v); r.vals[c.f] = r.orig[c.f] = v;
       r.inputs[ci].readOnly = !!(c.ro || r.locked);
       r.inputs[ci].parentElement.classList.toggle('ro', !!(c.ro || r.locked));
     });
