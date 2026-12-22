@@ -319,6 +319,16 @@ CREATE TABLE IF NOT EXISTS statement_skips (
     at TEXT
 );
 
+-- 발주량에 적힌 이름 정리 (거래처마다): 이미 있는 단가로 연결(preset_id) 또는 청구 안 함(skip=1)
+CREATE TABLE IF NOT EXISTS order_names (
+    id INTEGER PRIMARY KEY,
+    client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    preset_id INTEGER REFERENCES presets(id) ON DELETE CASCADE,
+    skip INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (client_id, name)
+);
+
 CREATE TABLE IF NOT EXISTS name_alias (
     kind TEXT NOT NULL,
     old TEXT NOT NULL,

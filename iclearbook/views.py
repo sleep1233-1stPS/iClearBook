@@ -196,7 +196,42 @@ def client_prices(cid):
         "(SELECT 1 FROM presets p WHERE p.client_id = c.id) ORDER BY c.name",
         (cid,),
     ).fetchall()
-    return render_template("client_prices.html", client=client, presets=presets, others=others)
+    return render_template("client_prices.html", client=client, presets=presets, others=others,
+                           unmapped=stm.unmapped_order_names(db, cid), rules=stm.order_name_rules(db, cid),
+                           all_presets=db.execute("SELECT * FROM presets WHERE client_id = ? AND category != '인쇄' "
+                                                  "ORDER BY category, sort_order, id", (cid,)).fetchall(),
+                           CATS=[c for c in CATEGORIES if c != "인쇄"])
+
+
+@bp.route("/clients/<int:cid>/order-names", methods=["POST"])
+def client_order_names(cid):
+    """발주량 이름 정리: 새 단가로 등록 / 있는 단가로 연결 / 청구 안 함 / 정한 것 되돌리기 (이 거래처에만)."""
+    db = get_db()
+    f = request.form
+    act, name = f.get("act", ""), f.get("name", "").strip()
+    if act == "new" and name:
+        try:
+            price = _parse_price(f.get("unit_price") or "0")
+        except ValueError:
+            flash("단가는 숫자로 입력해 주세요.", "error")
+            return redirect(url_for("main.client_prices", cid=cid) + "#order-names")
+        cat = f.get("category") if f.get("category") in CATEGORIES else "유니폼"
+        order = db.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM presets").fetchone()[0]
+        db.execute("INSERT INTO presets (client_id, category, name, unit, unit_price, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
+                   (cid, cat, name, f.get("unit") or "장", price, order))
+        flash(f"'{name}' 을(를) 단가로 등록했습니다. 다음 명세서부터 따로 줄로 들어갑니다.")
+    elif act == "link" and name and f.get("preset_id", type=int):
+        db.execute("INSERT OR REPLACE INTO order_names (client_id, name, preset_id, skip) VALUES (?, ?, ?, 0)",
+                   (cid, name, f.get("preset_id", type=int)))
+        flash(f"'{name}' 을(를) 단가에 연결했습니다.")
+    elif act == "skip" and name:
+        db.execute("INSERT OR REPLACE INTO order_names (client_id, name, preset_id, skip) VALUES (?, ?, NULL, 1)", (cid, name))
+        flash(f"'{name}' 은(는) 청구하지 않습니다. (아래에서 되돌릴 수 있음)")
+    elif act == "undo":
+        db.execute("DELETE FROM order_names WHERE id = ? AND client_id = ?", (f.get("rid", type=int), cid))
+        flash("되돌렸습니다.")
+    db.commit()
+    return redirect(url_for("main.client_prices", cid=cid) + "#order-names")
 
 
 def _save_flags(db, cid):
@@ -1065,6 +1100,10 @@ def statements():
     ).fetchone()[0]
     return render_template(
         "statements.html", month=month, months=months, pending_works=pending_works,
+        name_todo=[(c["id"], c["name"], u) for c in db.execute(
+            "SELECT DISTINCT c.id, c.name FROM clients c JOIN work_logs w ON w.client_id = c.id "
+            "WHERE substr(w.work_date, 1, 7) = ? ORDER BY c.name", (month,)).fetchall()
+            for u in [stm.unmapped_order_names(db, c["id"], month)] if u],
         waiting=_statement_rows(db, month, "대기"), confirmed=_statement_rows(db, month, "확정"),
         pb_docs=[d for d in docs.month_docs(db, month) if d["kind"] == "pb"],
     )

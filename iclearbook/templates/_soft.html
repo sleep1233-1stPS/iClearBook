@@ -20,4 +20,13 @@ window.icbSoft = async function (form, extra) {
     if (window.icbUnsavedPaint) window.icbUnsavedPaint();
   } catch (e) { window.icbLeaving = true; HTMLFormElement.prototype.submit.call(form); }
 };
+// <form data-soft> 는 화면을 새로 열지 않고 보낸다 (누른 버튼 값도 함께)
+document.addEventListener('submit', e => {
+  const f = e.target;
+  if (!f.matches || !f.matches('form[data-soft]') || e.defaultPrevented) return;
+  e.preventDefault();
+  const b = e.submitter, extra = {};
+  if (b && b.name) extra[b.name] = b.value;
+  window.icbSoft(f, extra);
+});
 </script>

@@ -23,6 +23,14 @@
 </form>
 <script>(function () { const g = document.getElementById('gen-form'); if (g) g.addEventListener('submit', e => { e.preventDefault(); window.icbSoft(g); }); })();</script>
 
+{% if name_todo %}
+<div class="panel name-todo">
+  <b>발주량 이름 정리 필요</b> <span class="muted small">이 달 작업 발주량에 단가와 연결 안 된 이름이 있습니다. 정해 두면 명세서에 따로 줄로 들어갑니다.</span>
+  <ul>{% for cid, cname, us in name_todo[:20] %}
+    <li><a href="{{ url_for('main.client_prices', cid=cid) }}#order-names">{{ cname }}</a>:
+      {% for u in us[:8] %}{{ u.name }}{{ ', ' if not loop.last }}{% endfor %}{{ ' …' if us|length > 8 }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
 <h2>발행 대기 <span class="muted">{{ waiting|length }}장 · 확인할 줄이 많은 순서</span></h2>
 <form method="post" action="{{ url_for('main.statements_cancel') }}" id="cancel-form">
   <input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="all" value="" id="cancel-all"></form>

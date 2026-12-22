@@ -52,7 +52,7 @@ def _client_presets(db, client_id):
 BILL_BASIS = {"": "인쇄(야드)·유니폼(장·벌) 둘 다", "yard": "인쇄(야드)만", "garment": "유니폼(장·벌)만"}
 
 
-def guess_lines(work, presets, basis=""):
+def guess_lines(work, presets, basis="", rules=()):
     """작업 1건에서 명세서 줄 후보를 만든다.
 
     - 작업량·단위가 있으면: 같은 단위의 '인쇄' 프리셋(없으면 같은 단위 아무 프리셋) 단가로 1줄
@@ -88,14 +88,19 @@ def guess_lines(work, presets, basis=""):
         left = order
         # 1) 거래처 단가에 등록한 이름 + 숫자: '소_9, 대_1', '소9 대1', '소-9/대-1', '소:9' 처럼 단위 없이 적어도 읽는다
         #    (이름 앞이 글자면 다른 낱말의 일부라 안 읽음: '아센소 9'). 인쇄 단가는 빼고 모든 분류 (사용자 요청 2026-12-22)
-        named = sorted((p for p in presets if p["category"] != "인쇄" and (p["name"] or "").strip()),
-                       key=lambda p: -len(p["name"]))
-        for p in named:
-            pat = re.compile(r"(?<![가-힣A-Za-z0-9])" + r"\s*".join(map(re.escape, re.sub(r"\s+", "", p["name"])))
-                             + r"\s*[_\-:=]?\s*(\d+(?:\.\d+)?)\s*(?:" + re.escape(p["unit"] or "") + r"|장|벌|개)?(?![\d.])")
+        # 거래처마다 정한 이름 규칙(order_names): 다른 이름으로 적힌 것을 그 단가로, 또는 청구 안 함
+        named = [(p["name"], p) for p in presets if p["category"] != "인쇄" and (p["name"] or "").strip()]
+        named += [(r["name"], r["preset"]) for r in rules if r["name"].strip() and (r["skip"] or r["preset"])]
+        named.sort(key=lambda x: -len(x[0]))
+        for nm, p in named:
+            pat = re.compile(r"(?<![가-힣A-Za-z0-9])" + r"\s*".join(map(re.escape, re.sub(r"\s+", "", nm)))
+                             + r"\s*[_\-:=]?\s*(\d+(?:\.\d+)?)\s*(?:" + re.escape((p["unit"] if p else "") or "장")
+                             + r"|장|벌|개)?(?![\d.])")
             for m in pat.finditer(left):
                 qty = float(m.group(1))
                 left = left.replace(m.group(0), " ", 1)
+                if p is None:
+                    continue  # 청구 안 함으로 정한 이름
                 lines.append({
                     "item_name": item, "spec": f"{p['name']} {qty:g}{p['unit']}", "unit": p["unit"], "qty": qty,
                     "unit_price": p["unit_price"], "preset_id": p["id"],
@@ -242,11 +247,12 @@ def generate_for_month(db, month, include_service=False, today=None, only_client
         presets = _client_presets(db, client_id)
         cb = db.execute("SELECT bill_basis FROM clients WHERE id = ?", (client_id,)).fetchone()
         basis = (cb[0] if cb else "") or ""
+        rules = order_name_rules(db, client_id)
         order = db.execute(
             "SELECT COALESCE(MAX(sort_order), 0) FROM statement_lines WHERE statement_id = ?", (sid,)
         ).fetchone()[0]
         for w in items:
-            for line in guess_lines(w, presets, basis):
+            for line in guess_lines(w, presets, basis, rules):
                 if "sample" in w.keys() and w["sample"]:
                     line["flag"] = ("샘플·테스트 작업: 청구할지 확인 / " + (line["flag"] or "")).rstrip(" /")
                 order += 1
@@ -358,6 +364,38 @@ def check_dups(db, sid):
             n += 1
     db.commit()
     return n
+
+
+ORDER_NAME_RE = re.compile(r"([가-힣A-Za-z]+)\s*[_\-:=]?\s*\d")
+
+
+def order_name_rules(db, client_id):
+    out = []
+    for r in db.execute("SELECT o.*, p.name AS p_name FROM order_names o LEFT JOIN presets p ON p.id = o.preset_id "
+                        "WHERE o.client_id = ? ORDER BY o.name", (client_id,)):
+        pr = db.execute("SELECT * FROM presets WHERE id = ?", (r["preset_id"],)).fetchone() if r["preset_id"] else None
+        out.append({"id": r["id"], "name": r["name"], "skip": r["skip"], "preset": pr, "p_name": r["p_name"]})
+    return out
+
+
+def unmapped_order_names(db, client_id, month=None):
+    """발주량에 '이름+숫자'로 적혔는데 단가에도 규칙에도 없는 이름: [{name, n, example}] (많이 쓴 순)."""
+    known = {re.sub(r"\s+", "", r[0]) for r in db.execute(
+        "SELECT name FROM presets WHERE client_id = ? AND category != '인쇄'", (client_id,))}
+    known |= {r[0] for r in db.execute("SELECT name FROM order_names WHERE client_id = ?", (client_id,))}
+    q, args = "SELECT order_qty FROM work_logs WHERE client_id = ? AND COALESCE(order_qty, '') != ''", [client_id]
+    if month:
+        q += " AND substr(work_date, 1, 7) = ?"
+        args.append(month)
+    found = {}
+    for (order,) in db.execute(q, args):
+        for m in ORDER_NAME_RE.finditer(order):
+            nm = m.group(1)
+            if nm in known or any(nm.endswith(k) and len(k) >= 2 for k in known):
+                continue
+            f = found.setdefault(nm, {"name": nm, "n": 0, "example": order})
+            f["n"] += 1
+    return sorted(found.values(), key=lambda x: (-x["n"], x["name"]))
 
 
 def line_kind(line):

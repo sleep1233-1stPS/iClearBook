@@ -347,3 +347,34 @@ def test_order_names_without_units_read_by_registered_prices():
     assert len(got) == 1  # 다른 낱말 안의 '소' 는 안 읽음
     got = stm.guess_lines({"ledger_name": "12/4-발주", "work_qty": 3, "unit": "야드", "order_qty": "소_9, 대_1"}, [])
     assert "따로 읽지 못했습니다" in got[0]["flag"]  # 말없이 넘기지 않음
+
+
+def test_order_name_rules_per_client(client, app, tmp_path):
+    _setup(client, tmp_path)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE work_logs SET order_qty = '소_9, 대_1, 중자 2' WHERE client_id = 1")
+        db.commit()
+        assert [u["name"] for u in stm.unmapped_order_names(db, 1)] == ["대", "소", "중자"]
+    assert "발주량 이름 정리 필요" in client.get("/statements?month=2026-11").get_data(as_text=True)
+    client.post("/clients/1/order-names", data={"act": "new", "name": "소", "unit": "장", "unit_price": "1000", "category": "유니폼"})
+    with app.app_context():
+        pid = get_db().execute("SELECT id FROM presets WHERE client_id = 1 AND name = '소'").fetchone()[0]
+    client.post("/clients/1/order-names", data={"act": "link", "name": "중자", "preset_id": str(pid)})
+    client.post("/clients/1/order-names", data={"act": "skip", "name": "대"})
+    with app.app_context():
+        db = get_db()
+        assert stm.unmapped_order_names(db, 1) == [] and stm.unmapped_order_names(db, 2) == []
+    client.post("/statements/generate", data={"month": "2026-11"})
+    with app.app_context():
+        specs = [r[0] for r in get_db().execute(
+            "SELECT spec FROM statement_lines l JOIN statements s ON s.id = l.statement_id WHERE s.client_id = 1")]
+    assert "소 9장" in specs and "소 2장" in specs and not any(s.startswith("대") for s in specs)
+    # 되돌리기
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM order_names WHERE name = '대'").fetchone()[0]
+    client.post("/clients/1/order-names", data={"act": "undo", "rid": str(rid)})
+    with app.app_context():
+        assert [u["name"] for u in stm.unmapped_order_names(get_db(), 1)] == ["대"]
+    page = client.get("/clients/1/prices").get_data(as_text=True)
+    assert "발주량 이름 정리" in page and "data-soft" in page
