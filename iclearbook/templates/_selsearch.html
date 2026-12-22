@@ -6,7 +6,8 @@
   function cho(t) { var o = ''; for (var i = 0; i < t.length; i++) { var k = t.charCodeAt(i) - 0xAC00; o += (k >= 0 && k < 11172) ? CHO[Math.floor(k / 588)] : t[i]; } return o; }
   function norm(t) { return String(t || '').toLowerCase().replace(/\s+/g, ''); }
   function keep(o) { return !o.value || o.value.indexOf('__') === 0; }
-  document.querySelectorAll('select[data-search]').forEach(function (sel) {
+  window.icbSelSearch = function (root) { (root || document).querySelectorAll('select[data-search]').forEach(function (sel) {
+    if (sel.previousElementSibling && sel.previousElementSibling.classList.contains('sel-search')) return;
     var box = document.createElement('input');
     box.type = 'search'; box.className = 'sel-search'; box.placeholder = '찾기 (초성 가능)'; box.autocomplete = 'off';
     box.title = '이름 일부나 초성(예: ㄱㄴㅅㅅ)을 넣으면 목록이 줄고 첫 번째가 골라집니다. Enter = 고르기';
@@ -26,6 +27,7 @@
     box.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); apply(); sel.dispatchEvent(new Event('change', { bubbles: true })); sel.focus(); }
     });
-  });
+  }); };
+  window.icbSelSearch(document);
 })();
 </script>

@@ -109,18 +109,39 @@
 </table>
 {% endif %}
 <script>
-// 목록에서 빼기: ✕ 를 마우스로 누르면 [빼기] 로 바뀌고, 그것을 다시 마우스로 눌러야 빠진다 (Enter·Space 로는 안 됨)
-document.querySelectorAll('.opt-del button, .fab-del').forEach(b => {
-  b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); });
-  b.addEventListener('click', e => {
-    if (!(e.detail > 0 && e.isTrusted)) return;
-    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = '빼기'; setTimeout(() => { b.classList.remove('armed'); b.textContent = '✕'; }, 3000); return; }
-    const form = b.dataset.oid ? document.getElementById('fab-del-' + b.dataset.oid) : b.closest('form');
-    HTMLFormElement.prototype.submit.call(form);
+(function () {
+  // 더하기·▲▼·✕ 빼기는 화면을 새로 열지 않고 목록만 바꾼다 (깜박임·스크롤 튐 없이, 사용자 요청 2026-12-22)
+  function isSoft(f) { return f && /\/option\//.test(f.getAttribute('action') || ''); }
+  async function soft(form) {
+    const y = window.scrollY;
+    try {
+      const res = await fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' });
+      if (!res.ok) throw new Error(res.status);
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      const now = document.querySelector('main'), next = doc.querySelector('main');
+      if (!now || !next) throw new Error('no main');
+      const focusName = document.activeElement && document.activeElement.closest('form.opt-add') ? [...document.querySelectorAll('form.opt-add')].indexOf(document.activeElement.closest('form.opt-add')) : -1;
+      now.innerHTML = next.innerHTML;
+      window.scrollTo(0, y);
+      if (window.icbSelSearch) window.icbSelSearch(now);
+      if (focusName >= 0) { const f = document.querySelectorAll('form.opt-add')[focusName]; const i = f && f.querySelector('input[name=value]'); if (i) i.focus({ preventScroll: true }); }
+    } catch (e) { HTMLFormElement.prototype.submit.call(form); }  // 안 되면 예전처럼 화면을 새로 연다
+  }
+  document.addEventListener('submit', e => { if (isSoft(e.target)) { e.preventDefault(); soft(e.target); } });
+  // 목록에서 빼기: ✕ 를 마우스로 누르면 [빼기] 로 바뀌고, 그것을 다시 마우스로 눌러야 빠진다 (Enter·Space 로는 안 됨)
+  document.addEventListener('keydown', e => { if (e.target.closest && e.target.closest('.opt-del button, .fab-del') && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); }, true);
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.opt-del button, .fab-del');
+    if (b) {
+      if (!(e.detail > 0 && e.isTrusted)) return;
+      if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = '빼기'; setTimeout(() => { b.classList.remove('armed'); b.textContent = '✕'; }, 3000); return; }
+      const form = b.dataset.oid ? document.getElementById('fab-del-' + b.dataset.oid) : b.closest('form');
+      if (isSoft(form)) soft(form); else HTMLFormElement.prototype.submit.call(form);
+      return;
+    }
+    const sn = e.target.closest && e.target.closest('.same-name');
+    if (sn) sn.closest('tr').querySelector('input[name=to]').value = sn.dataset.name;
   });
-});
-document.querySelectorAll('.same-name').forEach(b => b.addEventListener('click', () => {
-  b.closest('tr').querySelector('input[name=to]').value = b.dataset.name;
-}));
+})();
 </script>
 {% endblock %}
