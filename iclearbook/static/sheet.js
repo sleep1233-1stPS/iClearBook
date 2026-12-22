@@ -1201,22 +1201,29 @@
     if (cur && !names.includes(cur)) fClient.add(new Option(cur, cur));
     fClient.value = cur;
   }
+  let colF = null;  // 열마다 필터 (colfilter.js)
   function applyFilter() {
-    const c = fClient.value, q = norm(fQ.value);
+    const c = fClient.value, q = norm(fQ.value), cf = colF && colF.active();
     let shown = 0;
     rows.forEach(r => {
       const isNew = !r.id;  // 새로 쓰는 줄은 늘 보인다
-      const ok = isNew || ((!c || r.vals.client_name === c) && (!q || EDIT.some(f => norm(String(r.vals[f] || '')).includes(q))));
+      const ok = isNew || ((!c || r.vals.client_name === c) && (!q || EDIT.some(f => norm(String(r.vals[f] || '')).includes(q)))
+        && (!cf || colF.match(f => r.vals[f])));
       r.tr.style.display = ok ? '' : 'none';
       if (ok && r.id) shown++;
     });
     fClient.classList.toggle('on', !!c); fQ.classList.toggle('on', !!q);
-    if (c || q) say(`${shown}줄 보는 중 (걸러냄)`);
+    if (c || q || cf) say(`${shown}줄 보는 중 (걸러냄)`);
     else say('');
     renumber();
     if (!vis(sel.cr)) go(step(-1, 1), sel.cc);
     else paint();
   }
+  if (window.ICBColFilter) colF = window.ICBColFilter({
+    ths: () => LABELS, key: ci => COLS[ci].f, after: fQ, onChange: applyFilter,
+    values: ci => rows.filter(r => r.id).map(r => r.vals[COLS[ci].f]),
+    label: (ci, v) => shown(ci, v),
+  });
   fClient.addEventListener('change', applyFilter);
   fQ.addEventListener('input', applyFilter);
   fQ.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); go(step(-1, 1), C0); } });

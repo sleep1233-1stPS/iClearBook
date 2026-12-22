@@ -747,3 +747,17 @@ tr.picked td { background: #fff1f0; }
 table.lines.focused button[value^="up:"], table.lines.focused button[value^="down:"], table.lines.focused button[value^="insert:"] { display: none; }
 .kind-pick.on { background: #1f4e8c; color: #fff; border-color: #1f4e8c; }
 .kind-pick.on .muted { color: #dfe8f5; }
+/* 열 필터 (colfilter.js) */
+.cf-btn { display: inline-block; margin-left: 3px; padding: 0 3px; border: 1px solid #b4bfcc; border-radius: 3px; background: #fff;
+  font-size: 10px; line-height: 13px; color: #556; cursor: pointer; vertical-align: middle; }
+.cf-btn:hover { background: #eef3fa; }
+.cf-btn.on { background: #1f4e8c; color: #fff; border-color: #1f4e8c; }
+.cf-pop { position: fixed; z-index: 1000; width: 240px; background: #fff; border: 1px solid #97a6b8; border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.2); padding: 8px; font-size: 13px; font-weight: normal; text-align: left; }
+.cf-pop .cf-q { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
+.cf-pop .cf-list { max-height: 260px; overflow: auto; border: 1px solid #dde3ea; padding: 4px; margin: 4px 0 8px; }
+.cf-pop label { display: flex; align-items: center; gap: 4px; padding: 1px 0; white-space: nowrap; cursor: pointer; }
+.cf-pop label[hidden] { display: none; }
+.cf-pop .cf-n { margin-left: auto; color: #889; font-size: 11px; }
+.cf-pop .cf-btns { display: flex; gap: 6px; }
+.cf-clear { background: #fff4d6; }

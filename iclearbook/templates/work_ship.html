@@ -42,5 +42,6 @@
     layout: {{ layout | tojson }}, align: {{ align | tojson }}, layoutUrl: {{ url_for('work.layout_save', kind=kind) | tojson }}
   };
 </script>
+<script src="{{ url_for('static', filename='colfilter.js') }}"></script>
 <script src="{{ url_for('static', filename='minisheet.js') }}"></script>
 {% endblock %}

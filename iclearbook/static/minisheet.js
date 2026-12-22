@@ -126,6 +126,7 @@
       COLS.forEach((c, ci) => { r.inputs[ci].value = shown(ci, r.vals[c.f] || ''); });
       decorate(r);
     });
+    if (colF) { colF.refresh(); applyFilter(); }
     blankTail(); sel.ar = sel.fr = sel.cr = Math.min(sel.cr, rows.length - 1); sel.ac = sel.fc = sel.cc = Math.min(sel.cc, NC() - 1);
     paint();
   }
@@ -810,11 +811,18 @@
   wrap.addEventListener('scroll', hideMenu);
 
   // ---------- 찾기 ----------
-  qBox.addEventListener('input', () => {
-    const q = qBox.value.trim().toLowerCase();
-    rows.forEach(r => { r.tr.style.display = !q || isBlank(r) || EDIT.some(f => String(r.vals[f]).toLowerCase().includes(q)) ? '' : 'none'; });
+  let colF = null;  // 열마다 필터 (colfilter.js, 표로 입력과 같음)
+  function applyFilter() {
+    const q = qBox.value.trim().toLowerCase(), cf = colF && colF.active();
+    rows.forEach(r => {
+      const keep = !r.id || isBlank(r);  // 새로 쓰는 줄은 늘 보인다
+      r.tr.style.display = keep || ((!q || EDIT.some(f => String(r.vals[f]).toLowerCase().includes(q)))
+        && (!cf || colF.match(f => r.vals[f]))) ? '' : 'none';
+    });
     renumber(); paint();
-  });
+  }
+  qBox.addEventListener('input', applyFilter);
+
 
   // ---------- 저장 ----------
   async function save() {
@@ -851,6 +859,11 @@
     if (qBox.value) qBox.dispatchEvent(new Event('input'));
   }
   head(); render(M.rows);
+  if (window.ICBColFilter) colF = window.ICBColFilter({
+    ths: () => thead.querySelector('tr.labels').cells, key: ci => COLS[ci].f, after: qBox, onChange: applyFilter,
+    values: ci => rows.filter(r => r.id).map(r => r.vals[COLS[ci].f]),
+    label: (ci, v) => shown(ci, v),
+  });
   // 처음: 첫 빈 줄을 화면 가운데쯤에 (위엔 최근 것, 아래엔 빈 줄)
   const first = rows.findIndex(r => !r.id);
   if (first >= 0) {

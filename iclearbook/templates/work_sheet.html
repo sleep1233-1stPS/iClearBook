@@ -119,5 +119,6 @@
   </div>
 </dialog>
 <script id="sheet-data" type="application/json">{{ data | tojson }}</script>
+<script src="{{ url_for('static', filename='colfilter.js') }}"></script>
 <script src="{{ url_for('static', filename='sheet.js') }}"></script>
 {% endblock %}
