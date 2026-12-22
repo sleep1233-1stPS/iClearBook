@@ -66,7 +66,7 @@ def already_running(kind, start, tries=20, timeout=0.5):
     return None
 
 
-SHORTCUT_VERSION = "4"  # 아이콘 모양·바로가기 내용을 바꾸면 올린다 (한 번 더 만들어 덮어씀)
+SHORTCUT_VERSION = "5"  # 아이콘 모양·바로가기 내용을 바꾸면 올린다 (한 번 더 만들어 덮어씀)
 
 
 def _ps_quote(v):
@@ -111,8 +111,17 @@ def make_desktop_shortcut(kind):
     pyw = os.path.join(ROOT, ".venv", "Scripts", "pythonw.exe")
     if not os.path.exists(pyw):
         pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    script = shortcut_script(name, pyw, f'"{os.path.join(ROOT, "run.py")}" {arg}'.strip(), ROOT,
-                             os.path.join(ROOT, "iclearbook", "static", "icons", icon))
+    # 윈도우는 아이콘 그림을 파일 경로로 기억해서, 같은 경로면 그림을 바꿔도 예전 그림이 남는다
+    # → 판마다 다른 이름으로 복사해 그 파일을 가리킨다 (data/icons/server-5.ico 등)
+    src = os.path.join(ROOT, "iclearbook", "static", "icons", icon)
+    ico = os.path.join(ROOT, "data", "icons", f"{icon[:-4]}-{SHORTCUT_VERSION}.ico")
+    try:
+        import shutil
+        os.makedirs(os.path.dirname(ico), exist_ok=True)
+        shutil.copyfile(src, ico)
+    except OSError:
+        ico = src
+    script = shortcut_script(name, pyw, f'"{os.path.join(ROOT, "run.py")}" {arg}'.strip(), ROOT, ico)
     try:
         os.makedirs(os.path.dirname(mark), exist_ok=True)
         with open(mark, "w", encoding="utf-8") as f:  # 먼저 적어 둔다: 실패해도 켤 때마다 다시 하지 않게
@@ -327,8 +336,10 @@ def start_common(kind, url):
     if not again:
         browser.ask_first_time(ask=interactive())
     browser.register_folder_opener()
-    if not again:  # 업데이트 뒤 저절로 다시 켤 때(검은 창 없는 백그라운드)는 아이콘을 건드리지 않는다
+    if not again:
         make_desktop_shortcut(kind)
+    else:  # 업데이트 뒤: 아이콘 모양이 바뀌었으면(SHORTCUT_VERSION) 조금 뒤 PowerShell 로 다시 만든다 (WSH 안 씀)
+        threading.Timer(10, make_desktop_shortcut, args=(kind,)).start()
     if not again:
         threading.Timer(1.5, lambda: browser.open_url(url)).start()
 

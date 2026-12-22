@@ -743,11 +743,13 @@ _ICON_LINES = [
     # 받은 파일(다운로드 폴더 등)을 한 번 실행하면 바탕화면 아이콘이 생기고, 예전 바탕화면 작업일지.bat 은 지운다.
     'powershell -NoProfile -ExecutionPolicy Bypass -Command "$w=New-Object Net.WebClient;'
     ' $w.DownloadFile(\'%S%/work/launcher\',\'%D%\\start.bat\');'
-    ' $w.DownloadFile(\'%S%/static/icons/staff.ico\',\'%D%\\worklog.ico\')" 2>nul',
+    ' $w.DownloadFile(\'%S%/static/icons/staff.ico\',\'%D%\\worklog-2.ico\')" 2>nul',
     'set "SV=%D%\\start.vbs"',
     '> "%SV%" echo Set sh = CreateObject("WScript.Shell")',
     '>> "%SV%" echo sh.Run "cmd /c set ICB_LNK=1&& call """ ^& sh.ExpandEnvironmentStrings("%%APPDATA%%") ^& "\\iClearBook\\start.bat""", 0, False',
-    'if "%ICB_LNK%"=="1" goto icon_done',
+    # 아이콘으로 켰어도 아이콘 그림이 바뀐 판(icon-2.txt 없음)이면 한 번 다시 만든다.
+    # 윈도우는 같은 경로의 아이콘 그림을 기억하므로 그림을 바꿀 땐 파일 이름(worklog-2.ico)과 표시 파일 번호를 함께 올린다
+    'if "%ICB_LNK%"=="1" if exist "%D%\\icon-2.txt" goto icon_done',
     'set "MK=%D%\\make_icon.vbs"',
     '> "%MK%" echo Set sh = CreateObject("WScript.Shell")',
     '>> "%MK%" echo Set fs = CreateObject("Scripting.FileSystemObject")',
@@ -756,13 +758,14 @@ _ICON_LINES = [
     '>> "%MK%" echo Set l = sh.CreateShortcut(n ^& ".lnk")',
     '>> "%MK%" echo l.TargetPath = sh.ExpandEnvironmentStrings("%%WINDIR%%") ^& "\\System32\\wscript.exe"',
     '>> "%MK%" echo l.Arguments = """" ^& a ^& "start.vbs"""',
-    '>> "%MK%" echo l.IconLocation = a ^& "worklog.ico,0"',
+    '>> "%MK%" echo l.IconLocation = a ^& "worklog-2.ico,0"',
     '>> "%MK%" echo l.Description = "iClearBook"',
     '>> "%MK%" echo l.Save',
     # 실행 중인 bat 을 바로 지우면 '배치 파일을 찾을 수 없음'이 뜨므로 몇 초 기다렸다 지운다
     '>> "%MK%" echo WScript.Sleep 4000',
     '>> "%MK%" echo If fs.FileExists(n ^& ".bat") Then fs.DeleteFile n ^& ".bat"',
     'start "" wscript.exe //nologo "%MK%"',
+    '> "%D%\\icon-2.txt" echo ok',
     ':icon_done',
 ]
 

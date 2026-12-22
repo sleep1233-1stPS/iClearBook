@@ -388,7 +388,7 @@ def test_launcher_makes_desktop_icon(client):
     assert "%EC%9E%91%EC%97%85%EC%9D%BC%EC%A7%80_%EC%84%A4%EC%B9%98.bat" in r.headers["Content-Disposition"]
     run = client.get("/work/launcher-run.bat").data.decode("ascii")
     assert "/static/icons/staff.ico" in run and "start.vbs" in run and "CreateShortcut" in run
-    assert 'if "%ICB_LNK%"=="1" goto icon_done' in run  # 아이콘으로 켰을 땐 다시 만들지 않음
+    assert r'if "%ICB_LNK%"=="1" if exist "%D%\icon-2.txt" goto icon_done' in run  # 아이콘으로 켰을 땐 다시 만들지 않음
     # 배치 파일 안에서 VBS 의 & 는 모두 ^& 로 (그냥 & 면 명령이 끊김)
     for line in run.split("\r\n"):
         if line.startswith((">", ">>")) and " echo " in line:
