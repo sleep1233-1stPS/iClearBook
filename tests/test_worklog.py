@@ -458,3 +458,27 @@ def test_shared_layout_align_and_one_window(client, app):
     assert client.post("/work/layout/nope", json={}).status_code == 404
     data = json.loads(client.get("/work/sheet").get_data(as_text=True).split('id="sheet-data" type="application/json">')[1].split("</script>")[0])
     assert data["layout"] == {}
+
+
+def test_admin_renames_survive_reimport_and_new_work(app, client, tmp_path):
+    """관리자가 연결한 거래처·정리한 원단 이름이 서버에서 다시 가져와도 되돌아가지 않는다 (2026-12-22)."""
+    from iclearbook import wlsync
+    from iclearbook import worklog as wlg
+    _setup(app)
+    _login(client)
+    conn = _db(app)
+    cid = conn.execute("SELECT id FROM clients WHERE name='가나상사'").fetchone()[0]
+    wlg.add_option(conn, "fabric", "가나섬유 벌집 골")
+    conn.execute("INSERT INTO work_logs (uid, source_file, source_no, client_name, fabric, work_date) "
+                 "VALUES ('u1', ?, 1, '가나 상사', '가나 벌골', '2026-12-03')", (wlg.PROGRAM_SOURCE,))
+    conn.commit()
+    client.post("/works/setup/client/link", data={"name": "가나 상사", "target": str(cid)})
+    client.post("/works/setup/fabric/save", data={"old": "가나 벌골", "to": "가나섬유 벌집 골", "old_client": ""})
+    conn = _db(app)
+    theirs = {"uid": "u1", "client_name": "가나 상사", "fabric": "가나 벌골"}
+    wlg.apply_aliases(conn, theirs)
+    assert theirs == {"uid": "u1", "client_name": "가나상사", "fabric": "가나섬유 벌집 골"}
+    # 직원이 예전 이름으로 새로 쓴 작업도 정리한 이름으로
+    wid = wlg.save_work(conn, {"client_name": "가나 상사", "fabric": "가나 벌골", "work_date": "2026-12-04"})
+    r = conn.execute("SELECT client_id, client_name, fabric FROM work_logs WHERE id = ?", (wid,)).fetchone()
+    assert (r["client_id"], r["client_name"], r["fabric"]) == (cid, "가나상사", "가나섬유 벌집 골")

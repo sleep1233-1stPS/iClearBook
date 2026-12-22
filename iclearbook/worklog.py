@@ -6,6 +6,7 @@
 - 원단은 직원이 목록에 없는 이름을 새로 넣을 수 있지만 '확인 필요' 로 남고, 관리자가 기존 이름으로 합치거나 확정한다.
 """
 import datetime as dt
+import sqlite3
 import uuid
 import difflib
 import io
@@ -222,6 +223,37 @@ def suggest(name, listed):
     return keys[best[0]] if best else ""
 
 
+def alias_of(db, kind, name):
+    """관리자가 정리해 둔 새 이름(없으면 그대로)."""
+    if not name:
+        return name
+    try:
+        r = db.execute("SELECT new FROM name_alias WHERE kind = ? AND old = ?", (kind, clean(name))).fetchone()
+    except sqlite3.Error:  # 표가 없는 예전 DB
+        return name
+    return r[0] if r else name
+
+
+def set_alias(db, kind, old, new):
+    """old 를 new 로 바꾸라고 기억한다. 예전에 old 로 가던 것도 new 로 (이어진 바꾸기를 한 번에)."""
+    old, new = clean(old), clean(new)
+    if not old or not new:
+        return
+    db.execute("DELETE FROM name_alias WHERE kind = ? AND old = ?", (kind, new))  # 거꾸로 가는 기억은 지움
+    if old != new:
+        db.execute("INSERT OR REPLACE INTO name_alias (kind, old, new) VALUES (?, ?, ?)", (kind, old, new))
+    db.execute("UPDATE name_alias SET new = ? WHERE kind = ? AND new = ?", (new, kind, old))
+
+
+def apply_aliases(db, row):
+    """작업 한 건(dict)의 업체·원단 이름을 정리해 둔 이름으로 바꾼다."""
+    if row.get("client_name"):
+        row["client_name"] = alias_of(db, "client", row["client_name"])
+    if row.get("fabric"):
+        row["fabric"] = alias_of(db, "fabric", row["fabric"])
+    return row
+
+
 def merge_fabric(db, old, new):
     """원단 이름 old 를 new 로 합친다: 작업일지의 이름을 바꾸고 old 는 목록에서 뺀다."""
     old, new = clean(old), clean(new)
@@ -233,6 +265,7 @@ def merge_fabric(db, old, new):
         return 1
     add_option(db, "fabric", new)
     db.execute("UPDATE work_options SET status = '' WHERE kind = 'fabric' AND value = ?", (new,))
+    set_alias(db, "fabric", old, new)  # 서버에서 다시 가져와도 되돌아가지 않게
     n = db.execute("UPDATE work_logs SET fabric = ? WHERE fabric = ?", (new, old)).rowcount
     db.execute("DELETE FROM work_options WHERE kind = 'fabric' AND value = ?", (old,))
     return n
@@ -374,7 +407,7 @@ class Conflict(ValueError):
 
 def save_work(db, values, wid=None, who="", expect=None):
     """직원 입력을 저장하고 작업 id 를 돌려준다. 목록에 없는 원단은 '확인 필요' 로 목록에 더한다."""
-    v = {f: values.get(f) for f in WORK_FIELDS}
+    v = apply_aliases(db, {f: values.get(f) for f in WORK_FIELDS})
     v["client_id"] = client_id_for(db, v["client_name"])
     v["ledger_name"] = ledger_name(v["work_date"], v["job_name"])
     v["sample"] = 1 if values.get("sample") else 0  # 샘플·테스트는 표시만 (명세서에는 들어가고 청구 여부를 확인)

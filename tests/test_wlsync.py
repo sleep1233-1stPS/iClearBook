@@ -290,3 +290,35 @@ def test_admin_works_live_embeds_server_pages(client, app):
     page = client.get("/works/live?page=contacts").get_data(as_text=True)
     assert 'src="http://10.0.0.5:5100/work/contacts"' in page and "ABCDEFGH" not in page
     assert "작업 목록 (장부)" in page
+
+
+def test_admin_link_and_fabric_kept_after_reimport(app, client, tmp_path):
+    """관리자에서 연결한 거래처·정리한 원단 이름이 서버에서 다시 가져와도 되돌아가지 않는다 (2026-12-22 버그)."""
+    folder = tmp_path / "share"
+    folder.mkdir()
+    a = _conn(app.config["DATABASE"])
+    a.execute("INSERT INTO employees (name) VALUES ('직원가')")
+    a.execute("INSERT INTO clients (name) VALUES ('가나상사')")
+    a.commit()
+    client.post("/works/setup/folder", data={"folder": str(folder)})
+    client.post("/works/setup/folder/seed")
+    sapp, s = _server(folder)
+    s.post("/work/who", data={"name": "직원가"}, environ_base=STAFF)
+    s.post("/work/sheet/save", environ_base=STAFF, json={"month": "2026-12", "rows": [
+        _row(1, "작업1", client_name="가나 상사", fabric="가나 벌골")]})
+    client.post("/works/setup/folder/import")
+    client.post("/works/setup/client/link", data={"name": "가나 상사", "target": "__x"})  # 잘못 고름: 무시
+    cid = a.execute("SELECT id FROM clients WHERE name = '가나상사'").fetchone()[0]
+    client.post("/works/setup/client/link", data={"name": "가나 상사", "target": str(cid)})
+    client.post("/works/setup/fabric/save", data={"old": "가나 벌골", "to": "가나섬유 벌집 골", "old_client": ""})
+    # 서버에서 직원이 같은 작업을 고치고(예전 이름 그대로), 같은 이름으로 새 작업도 씀
+    rows = s.get("/work/sheet/rows?month=2026-12", environ_base=STAFF).get_json()["rows"]
+    old = rows[0]
+    s.post("/work/sheet/save", environ_base=STAFF, json={"month": "2026-12", "rows": [
+        {"key": 1, "id": old["id"], "updated_at": old["updated_at"], "values": {**old, "job_name": "작업1 고침"}},
+        _row(2, "작업2", client_name="가나 상사", fabric="가나 벌골")]})
+    client.post("/works/setup/folder/import")
+    a = _conn(app.config["DATABASE"])
+    got = sorted(tuple(r) for r in a.execute("SELECT job_name, client_id, client_name, fabric FROM work_logs"))
+    assert got == [("작업1 고침", cid, "가나상사", "가나섬유 벌집 골"), ("작업2", cid, "가나상사", "가나섬유 벌집 골")]
+    assert not any(wlsync.compare(a, str(folder))[k] for k in ("new", "changed", "deleted"))

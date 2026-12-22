@@ -644,6 +644,21 @@ def fabric_save():
     return redirect(url_for("wl.lists", tab="fabric"))
 
 
+@admin.route("/recover", methods=["GET", "POST"])
+def recover():
+    """백업에서 거래처 연결·원단 이름 정리 되살리기 (예전 버전에서 가져오기 때 되돌아간 것)."""
+    from . import wlsync
+    db = get_db()
+    if request.method == "POST":
+        picks = [tuple(v.split("\t", 2)) for v in request.form.getlist("pick") if v.count("\t") == 2]
+        n = wlsync.recover_apply(db, picks)
+        flash(f"{len(picks)}개 이름 정리를 되살렸습니다 (작업 {n}건). 앞으로는 가져와도 되돌아가지 않습니다.")
+        return redirect(url_for("wl.lists", tab=request.form.get("back") or "client"))
+    items = wlsync.recover_candidates(db, current_app.config["DATABASE"])
+    return render_template("wl_recover.html", items=items, wl_tab=request.args.get("back", "client"),
+                           back=request.args.get("back", "client"), **_badge_counts(db))
+
+
 @admin.route("/client/link", methods=["POST"])
 def client_link():
     """거래처에 없는 업체 이름(직원이 새로 쓴 것)을 기존 거래처로 연결하거나 새 거래처로 등록."""
@@ -664,6 +679,7 @@ def client_link():
             if r is None:
                 continue
             cid, new_name = r["id"], r["name"]
+        wlg.set_alias(db, "client", name, new_name)  # 서버에서 다시 가져와도, 직원이 같은 이름으로 또 써도 이 거래처로
         n = db.execute("UPDATE work_logs SET client_id = ?, client_name = ? WHERE client_id IS NULL AND client_name = ?",
                        (cid, new_name, name)).rowcount
         done.append((name, new_name, n))

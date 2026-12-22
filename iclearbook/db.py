@@ -304,6 +304,15 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL DEFAULT ''
 );
+
+-- 관리자가 정리한 이름 바꾸기 기억 (kind = client: 직원이 쓴 업체 이름 → 장부 거래처 이름, fabric: 원단 이름).
+-- 서버 작업일지를 다시 가져와도, 직원이 예전 이름으로 새로 써도 이 표대로 바꿔 넣는다.
+CREATE TABLE IF NOT EXISTS name_alias (
+    kind TEXT NOT NULL,
+    old TEXT NOT NULL,
+    new TEXT NOT NULL,
+    PRIMARY KEY (kind, old)
+);
 """
 
 

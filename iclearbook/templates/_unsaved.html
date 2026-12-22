@@ -1,0 +1,46 @@
+{# 저장 버튼이 따로 있는 큰 입력 폼(form[data-unsaved="이름"]): 고친 칸이 있으면 화면 아래에 저장 줄을 띄우고,
+   저장하지 않고 다른 화면으로 가거나 창을 닫으면 묻는다 (사용자 요청 2026-12-22: 원단 정리가 저장 안 된 채 사라짐) #}
+<div id="unsaved-bar" class="unsaved-bar" hidden>
+  <span id="unsaved-msg"></span>
+  <button type="button" class="btn primary" id="unsaved-save">저장</button>
+  <button type="button" class="btn" id="unsaved-undo">고친 것 되돌리기</button>
+</div>
+<script>
+(function () {
+  function changed(el) {
+    if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button' || !el.name) return false;
+    if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+    if (el.tagName === 'SELECT') return [...el.options].some(o => o.selected !== o.defaultSelected) &&
+      !(el.selectedIndex === 0 && ![...el.options].some(o => o.defaultSelected));
+    return el.value !== el.defaultValue;
+  }
+  function dirtyForms() {
+    return [...document.querySelectorAll('form[data-unsaved]')].map(f => ({ f: f, n: [...f.elements].filter(changed).length })).filter(x => x.n);
+  }
+  window.icbDirtyForms = dirtyForms;
+  function paint() {
+    const d = dirtyForms(), bar = document.getElementById('unsaved-bar');
+    bar.hidden = !d.length;
+    if (d.length) document.getElementById('unsaved-msg').textContent =
+      '저장하지 않은 ' + d[0].f.dataset.unsaved + ' ' + d[0].n + '칸이 있습니다.';
+    document.body.classList.toggle('has-unsaved', !!d.length);
+  }
+  window.icbUnsavedPaint = paint;
+  document.addEventListener('input', paint, true);
+  document.addEventListener('change', paint, true);
+  document.addEventListener('submit', e => { if (e.target.matches('form[data-unsaved]')) window.icbLeaving = true; }, true);
+  document.getElementById('unsaved-save').addEventListener('click', () => {
+    const d = dirtyForms(); if (!d.length) return;
+    const f = d[0].f; if (f.requestSubmit) f.requestSubmit(); else { window.icbLeaving = true; HTMLFormElement.prototype.submit.call(f); }
+  });
+  document.getElementById('unsaved-undo').addEventListener('click', () => {
+    if (!confirm('고친 내용을 저장하지 않고 되돌릴까요?')) return;
+    dirtyForms().forEach(x => x.f.reset()); paint();
+  });
+  window.addEventListener('beforeunload', e => {
+    if (window.icbLeaving || !dirtyForms().length) return;
+    e.preventDefault(); e.returnValue = '저장하지 않은 내용이 있습니다.'; return e.returnValue;
+  });
+  window.addEventListener('pageshow', () => { window.icbLeaving = false; paint(); });
+})();
+</script>

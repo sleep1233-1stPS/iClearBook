@@ -732,3 +732,9 @@ main.full { max-width: none; padding-bottom: 8px; }
 .bulk-link { margin-top: 10px; }
 .bulk-box { margin-top: 8px; max-width: 640px; }
 .bulk-box ul { margin: 8px 0 12px; padding-left: 18px; }
+/* 저장 안 한 내용 알림 줄 (_unsaved.html) */
+.unsaved-bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 900; display: flex; gap: 10px;
+  align-items: center; background: #fff7e0; border: 1px solid #e0b84a; border-radius: 8px; padding: 8px 14px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.18); font-weight: 600; }
+.unsaved-bar[hidden] { display: none; }
+body.has-unsaved main { padding-bottom: 70px; }

@@ -179,6 +179,7 @@ def compare(db, folder):
     for t in theirs.values():  # 서버 PC가 아직 옛 버전이라 없는 칸은 빈 값으로
         for f in COMPARE:
             t.setdefault(f, "")
+        wlg.apply_aliases(db, t)  # 관리자가 연결한 거래처·정리한 원단 이름은 가져와도 되돌아가지 않게
     mine = {r["uid"]: dict(r) for r in db.execute(
         "SELECT * FROM work_logs WHERE source_file = ? AND uid IS NOT NULL", (wlg.PROGRAM_SOURCE,))}
     received = {r[0] for r in db.execute("SELECT uid FROM wl_imports")}
@@ -408,7 +409,7 @@ def import_excel(db, path):
         if db.execute("SELECT 1 FROM work_logs WHERE uid = ?", (uid,)).fetchone() or _same_work(db, rec, program=True):
             skipped += 1  # 이미 있음: 직원이 고친 내용을 덮어쓰지 않는다
             continue
-        v = {f: rec.get(f) for f in wlg.WORK_FIELDS}
+        v = wlg.apply_aliases(db, {f: rec.get(f) for f in wlg.WORK_FIELDS})
         v.update(client_id=wlg.client_id_for(db, v["client_name"]), ledger_name=wlg.ledger_name(v["work_date"], v["job_name"]),
                  sample=0, source_file=wlg.PROGRAM_SOURCE, source_no=wlg.next_no(db), uid=uid,
                  created_by="엑셀", updated_by="엑셀", updated_at=now)
@@ -427,3 +428,73 @@ def _same_work(db, row, program=False):
         if _norm(r["order_qty"]) == _norm(row["order_qty"]):
             return r
     return None
+
+
+def recover_candidates(db, db_path, limit=15):
+    """예전 버전은 서버에서 다시 가져올 때 관리자가 정리한 거래처 연결·원단 이름이 되돌아갔다 (2026-12-22 고침).
+    최근 백업 파일들(업데이트 전 자동 백업 포함)과 지금 장부를 같은 작업(uid)끼리 비교해 되살릴 이름 바꾸기를 찾는다.
+    [{kind, old, new, n, when}] (최신 백업 것이 우선)."""
+    import tempfile
+    import zipfile
+    from . import backup as bk
+    folders = [bk.read_options(db_path)["dir"], os.path.join(os.path.dirname(os.path.abspath(db_path)), "backup_update")]
+    files = sorted({b["path"]: b for f in folders for b in bk.list_backups(f)}.values(),
+                   key=lambda b: b["when"], reverse=True)[:limit]
+    now = {r["uid"]: r for r in db.execute(
+        "SELECT uid, client_name, client_id, fabric FROM work_logs WHERE uid IS NOT NULL")}
+    listed = {r[0] for r in db.execute("SELECT value FROM work_options WHERE kind = 'fabric'")}
+    have = {(r[0], r[1]) for r in db.execute("SELECT kind, old FROM name_alias")}
+    found = {}
+    for b in files:
+        tmp = tempfile.mkdtemp(prefix="icb_recover_")
+        try:
+            with zipfile.ZipFile(b["path"]) as zf:
+                zf.extract(bk.DB_NAME, tmp)
+            old = sqlite3.connect(os.path.join(tmp, bk.DB_NAME))
+            try:
+                rows = old.execute("SELECT uid, client_name, client_id, fabric FROM work_logs WHERE uid IS NOT NULL").fetchall()
+            finally:
+                old.close()
+        except (OSError, zipfile.BadZipFile, KeyError, sqlite3.Error):
+            continue
+        finally:
+            import shutil
+            shutil.rmtree(tmp, ignore_errors=True)
+        for uid, cname, cid, fabric in rows:
+            m = now.get(uid)
+            if m is None:
+                continue
+            # 거래처: 지금은 연결 안 됨, 백업 때는 장부 거래처에 연결돼 있었음
+            if cid and m["client_id"] is None and cname and m["client_name"] and cname != m["client_name"] \
+                    and wlg.client_id_for(db, cname):
+                k = ("client", m["client_name"])
+                if k not in have:
+                    found.setdefault(k, {"kind": "client", "old": m["client_name"], "new": cname, "n": 0,
+                                         "when": b["when"]})
+                    if found[k]["new"] == cname:
+                        found[k]["n"] += 1
+            # 원단: 지금 이름은 목록에 없고(정리 전 이름), 백업 때 이름은 목록에 있는 기준 이름
+            if fabric and m["fabric"] and fabric != m["fabric"] and fabric in listed and m["fabric"] not in listed:
+                k = ("fabric", m["fabric"])
+                if k not in have:
+                    found.setdefault(k, {"kind": "fabric", "old": m["fabric"], "new": fabric, "n": 0, "when": b["when"]})
+                    if found[k]["new"] == fabric:
+                        found[k]["n"] += 1
+    return sorted(found.values(), key=lambda x: (x["kind"], x["old"]))
+
+
+def recover_apply(db, picks):
+    """picks = [(kind, old, new)] 를 기억하고 지금 장부에도 바로 적용한다. 바꾼 작업 수."""
+    n = 0
+    for kind, old, new in picks:
+        if kind == "fabric":
+            n += wlg.merge_fabric(db, old, new)
+        elif kind == "client":
+            cid = wlg.client_id_for(db, new)
+            if cid is None:
+                continue
+            wlg.set_alias(db, "client", old, new)
+            n += db.execute("UPDATE work_logs SET client_id = ?, client_name = ? WHERE client_id IS NULL "
+                            "AND client_name = ?", (cid, new, old)).rowcount
+    db.commit()
+    return n

@@ -5,7 +5,7 @@
 {% include "_wl_tabs.html" %}
 <p class="muted">새로 쓰는 칸의 글자를 어디에 맞출지 정합니다. 모든 PC에 똑같이 적용되고, 직원 PC는 화면을 새로 열면 바뀝니다.
   표에서 오른쪽 클릭 › 정렬로 칸·줄마다 따로 정한 것이 이것보다 먼저입니다.</p>
-<form method="post">
+<form method="post" data-unsaved="표 정렬">
 {% for kind, title, cols in tables %}
 <div class="panel">
   <h2>{{ title }}</h2>
