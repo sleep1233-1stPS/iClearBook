@@ -155,7 +155,7 @@
   function addRow(data, at) {
     const r = { id: data && data.id || null, vals: {}, orig: {}, dirty: false, inputs: [] };
     setMeta(r, data && data.meta);
-    const tr = document.createElement('tr');
+    const tr = document.createElement('tr'); rowByTr.set(tr, r);
     const rh = document.createElement('th'); rh.className = 'rh'; tr.appendChild(rh);
     COLS.forEach((c, ci) => {
       const td = document.createElement('td'), inp = document.createElement('input');
@@ -184,8 +184,10 @@
   const isBlank = r => EDIT.every(f => !String(r.vals[f] || '').trim());
   const vis = i => rows[i] && rows[i].tr.style.display !== 'none';
   const cellInput = (ri, ci) => rows[ri].inputs[ci];
-  const rowOf = inp => rows.find(r => r.tr === inp.closest('tr'));
-  function renumber() { let n = 0; rows.forEach((r, i) => { if (vis(i)) r.tr.firstChild.textContent = ++n; }); }
+  const rowByTr = new WeakMap();  // 줄 찾기를 빠르게 (줄이 많은 연락처에서 글자마다 전체를 뒤지지 않게)
+  const rowOf = inp => { const tr = inp.closest('tr'), r = tr && rowByTr.get(tr); return r && rows.includes(r) ? r : undefined; };
+  // 줄 번호: 바뀐 줄만 고친다 (연락처처럼 줄이 많으면 글자 칠 때마다 전부 다시 쓰는 게 느렸음)
+  function renumber() { let n = 0; rows.forEach((r, i) => { if (vis(i)) { const s = String(++n), th = r.tr.firstChild; if (th.textContent !== s) th.textContent = s; } }); }
   function blankTail() {
     let n = 0;
     for (let i = rows.length - 1; i >= 0 && !rows[i].id && isBlank(rows[i]); i--) n++;
@@ -225,7 +227,7 @@
       if (c.f === 'client_name' && !noDefaults) fromContact(r);
       put(r, 'ledger', ledger(r.vals), true);
     }
-    recalcDirty(r); decorate(r); blankTail(); updateCount();
+    recalcDirty(r); decorate(r); if (rows.indexOf(r) >= rows.length - 9) blankTail(); updateCount();  // 끝 쪽 줄일 때만 빈 줄 채우기
   }
   function put(r, f, v, ro) {  // 다른 칸 값 채우기 (자동)
     const ci = COLS.findIndex(c => c.f === f); if (ci < 0) return;
@@ -241,7 +243,7 @@
       if (!r.vals.pay && c.pay) put(r, 'pay', c.pay);
     }
   }
-  function say(t, cls) { status.textContent = t; status.className = 'muted small ' + (cls || ''); }
+  function say(t, cls) { const k = 'muted small ' + (cls || ''); if (status.textContent !== t) status.textContent = t; if (status.className !== k) status.className = k; }
   const dirtyRows = () => rows.filter(r => r.dirty && !(!r.id && isBlank(r)));
   function updateCount() {
     const n = dirtyRows().length;
@@ -451,13 +453,13 @@
     const r = rows[sel.cr], c = COLS[sel.cc];
     if (!r || !c.list) return ddClose();
     const inp = r.inputs[sel.cc], q = all ? '' : norm(inp.value);
-    let list = (M.lists[c.list] || []).filter(Boolean).map(v => ({ v, tag: c.list === 'client' && M.contacts[v] ? '연락처' : '' }));
-    if (c.list === 'charge') list.unshift({ v: '', tag: '(비우기)' });
-    if (q) list = list.filter(x => x.v && (norm(x.v).includes(q) || (/^[ㄱ-ㅎ]+$/.test(q) && cho(norm(x.v)).includes(q))));
+    let list = ddItems(c.list);
+    if (c.list === 'charge') list = [{ v: '', tag: '(비우기)', n: '', c: '' }].concat(list);
+    if (q) { const jamo = /^[ㄱ-ㅎ]+$/.test(q); list = list.filter(x => x.v && (x.n.includes(q) || (jamo && x.c.includes(q)))); }
     if (!list.length) return ddClose();
     Object.assign(dd, { open: true, list, ri: sel.cr, ci: sel.cc, hi: all ? Math.max(0, list.findIndex(x => x.v === inp.value)) : -1 });
     ddBox.innerHTML = '';
-    list.slice(0, 300).forEach((x, i) => {
+    list.slice(0, 150).forEach((x, i) => {
       const d = document.createElement('div'); d.className = 'dd-item'; d.dataset.i = i;
       d.textContent = x.v || ' ';
       if (x.tag) { const t = document.createElement('small'); t.textContent = x.tag; d.appendChild(t); }
@@ -470,6 +472,15 @@
     const below = window.innerHeight - rc.bottom;
     ddBox.style.top = (below > 220 ? rc.bottom : Math.max(4, rc.top - Math.min(260, ddBox.offsetHeight))) + 'px';
     ddPaint();
+  }
+  // 목록 후보는 목록이 바뀔 때만 다시 만든다 (이름 정리·초성은 미리 계산)
+  const ddCache = {};
+  function ddItems(key) {
+    const src = M.lists[key] || [], hit = ddCache[key];
+    if (hit && hit.src === src && hit.contacts === M.contacts) return hit.items;
+    const items = src.filter(Boolean).map(v => { const n = norm(String(v)); return { v, tag: key === 'client' && M.contacts[v] ? '연락처' : '', n, c: cho(n) }; });
+    ddCache[key] = { src, contacts: M.contacts, items };
+    return items;
   }
   function ddClose() { dd.open = false; ddBox.hidden = true; }
   function ddPaint() {
