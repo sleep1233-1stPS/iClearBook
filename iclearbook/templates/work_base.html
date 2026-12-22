@@ -37,7 +37,9 @@
       try { if (m) localStorage.setItem('icb-lv', m[1]); } catch (e) {}
       var have = 0;
       try { have = +(localStorage.getItem('icb-lv') || 0); } catch (e) {}
-      if (have < need) document.getElementById('lv-banner').hidden = false;
+      var embedded = false;  // 관리자 프로그램 안에 띄운 화면이면 바로가기 안내 필요 없음
+      try { embedded = window.top !== window.self; } catch (e) { embedded = true; }
+      if (have < need && !embedded) document.getElementById('lv-banner').hidden = false;
     })();
   </script>
   {% endif %}
