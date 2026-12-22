@@ -721,3 +721,9 @@ main.full { max-width: none; padding-bottom: 8px; }
 .onewin[hidden] { display: none; }
 .onewin-box { background: #fff; border-radius: 8px; padding: 20px 24px; max-width: 420px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
 .onewin-box p { margin: 8px 0 14px; color: #4a5565; }
+
+/* 작업 목록(직원): 표 안에서만 스크롤, 제목 줄 고정 (2026-12-22) */
+.list-wrap { overflow: auto; border: 1px solid #97a6b8; }
+.list-wrap .grid { border: 0; }
+.list-wrap .grid tr:first-child th { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 0 #97a6b8; }
+.list-note { margin: 6px 0 0; }
