@@ -86,7 +86,23 @@ def guess_lines(work, presets, basis=""):
         # 프리셋이 있으면 그 단가, 없으면 단가 0 + 표시. 읽지 못한 숫자가 남으면 표시 (말없이 빠지지 않게, 2026-12-22)
         by_name = {re.sub(r"\s+", "", p["name"]): p for p in presets if p["category"] in ("유니폼", "재단")}
         left = order
-        for m in ORDER_ITEM_RE.finditer(order):
+        # 1) 거래처 단가에 등록한 이름 + 숫자: '소_9, 대_1', '소9 대1', '소-9/대-1', '소:9' 처럼 단위 없이 적어도 읽는다
+        #    (이름 앞이 글자면 다른 낱말의 일부라 안 읽음: '아센소 9'). 인쇄 단가는 빼고 모든 분류 (사용자 요청 2026-12-22)
+        named = sorted((p for p in presets if p["category"] != "인쇄" and (p["name"] or "").strip()),
+                       key=lambda p: -len(p["name"]))
+        for p in named:
+            pat = re.compile(r"(?<![가-힣A-Za-z0-9])" + r"\s*".join(map(re.escape, re.sub(r"\s+", "", p["name"])))
+                             + r"\s*[_\-:=]?\s*(\d+(?:\.\d+)?)\s*(?:" + re.escape(p["unit"] or "") + r"|장|벌|개)?(?![\d.])")
+            for m in pat.finditer(left):
+                qty = float(m.group(1))
+                left = left.replace(m.group(0), " ", 1)
+                lines.append({
+                    "item_name": item, "spec": f"{p['name']} {qty:g}{p['unit']}", "unit": p["unit"], "qty": qty,
+                    "unit_price": p["unit_price"], "preset_id": p["id"],
+                    "flag": f"수량 추정: 발주량 '{order}'에서 읽음",
+                })
+        # 2) 등록 안 된 이름은 '반팔상의 1장' 처럼 단위(장·벌·개)가 있을 때 읽는다
+        for m in ORDER_ITEM_RE.finditer(left):
             name, qty, unit = m.group(1), float(m.group(2)), m.group(3)
             preset = by_name.get(name) or next((p for k, p in by_name.items() if k.endswith(name) or name.endswith(k)), None)
             left = left.replace(m.group(0), " ", 1)
@@ -102,7 +118,13 @@ def guess_lines(work, presets, basis=""):
                 + (f" / '{preset['name']}' 단가로 넣음(이름이 달라 확인)" if preset and re.sub(r"\s+", "", preset["name"]) != name else ""),
             })
         if re.search(r"\d", left) and len(lines) > n_print:
-            lines[-1]["flag"] += f" / 발주량에 읽지 못한 부분이 있습니다: '{left.strip()}'"
+            lines[-1]["flag"] += f" / 발주량에 읽지 못한 부분이 있습니다: '{left.strip(' ,/')}'"
+        elif lines and re.search(r"[가-힣A-Za-z]\s*[_\-:=]?\s*\d", left):
+            # '소_9, 대_1' 처럼 이름+숫자인데 단위도 등록된 단가도 없어 못 읽음 → 말없이 넘기지 않고 알림
+            names = sorted(set(re.findall(r"([가-힣A-Za-z]+)\s*[_\-:=]?\s*\d", left)))[:4]
+            lines[-1]["flag"] = (lines[-1]["flag"] + " / " if lines[-1]["flag"] else "") + (
+                f"발주량 '{order}'의 수량을 따로 읽지 못했습니다 (거래처 단가에 "
+                + "·".join(f"'{n}'" for n in names) + " 를 등록하면 따로 줄이 생깁니다)")
     if basis in ("yard", "garment") and lines:
         is_print = [bool(l.get("print")) for l in lines]
         kept = [l for l, pr in zip(lines, is_print) if pr == (basis == "yard")]

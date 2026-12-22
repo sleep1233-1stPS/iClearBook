@@ -335,3 +335,15 @@ def test_order_items_all_read_even_without_commas_or_with_sample_words():
     assert got[1]["unit_price"] == 1800 and got[2]["unit_price"] == 0 and "단가 없음" in got[2]["flag"]
     got = stm.guess_lines({"ledger_name": "12/2-가", "work_qty": 2, "unit": "야드", "order_qty": "긴팔상의 10장 외 3"}, [])
     assert "읽지 못한 부분" in got[-1]["flag"]
+
+
+def test_order_names_without_units_read_by_registered_prices():
+    presets = [{"id": 1, "name": "소", "unit": "장", "unit_price": 1000, "category": "기타"},
+               {"id": 2, "name": "대", "unit": "장", "unit_price": 2000, "category": "유니폼"}]
+    for order in ("소_9, 대_1", "소9,대1", "소 9 대 1", "소-9/대-1", "소:9 대:1"):
+        got = stm.guess_lines({"ledger_name": "12/4-발주", "work_qty": 3, "unit": "야드", "order_qty": order}, presets)
+        assert [(l["unit"], l["qty"], l["unit_price"]) for l in got] == [("야드", 3, 0), ("장", 9, 1000), ("장", 1, 2000)], order
+    got = stm.guess_lines({"ledger_name": "12/4-발주", "work_qty": 3, "unit": "야드", "order_qty": "아센소 9"}, presets)
+    assert len(got) == 1  # 다른 낱말 안의 '소' 는 안 읽음
+    got = stm.guess_lines({"ledger_name": "12/4-발주", "work_qty": 3, "unit": "야드", "order_qty": "소_9, 대_1"}, [])
+    assert "따로 읽지 못했습니다" in got[0]["flag"]  # 말없이 넘기지 않음
