@@ -21,7 +21,7 @@
 <p class="muted">이 거래처 작업일지 발주량에 '이름+숫자'(예: 소_9, 대_1, 반팔세트 4벌)로 적혔는데 아직 단가와 연결되지 않은 이름입니다.
   한 번 정해 두면 다음 명세서부터 저절로 따로 줄이 생깁니다(이 거래처에만 적용).</p>
 {% if unmapped %}
-<table class="grid narrow">
+<div class="scroll"><table class="grid narrow">
   <tr><th>이름</th><th class="num">쓴 수</th><th>예</th><th>새 단가로 등록</th><th>있는 단가로 연결</th><th></th></tr>
   {% for u in unmapped %}
   <tr><td><b>{{ u.name }}</b></td><td class="num">{{ u.n }}</td><td class="muted small">{{ u.example }}</td>
@@ -38,7 +38,7 @@
       <input type="hidden" name="act" value="skip"><input type="hidden" name="name" value="{{ u.name }}">
       <button class="btn small" title="이 이름의 수량은 명세서에 넣지 않음">청구 안 함</button></form></td></tr>
   {% endfor %}
-</table>
+</table></div>
 {% else %}<p class="muted">정리할 이름이 없습니다.</p>{% endif %}
 {% if rules %}
 <h3>정해 둔 이름</h3>

@@ -198,8 +198,10 @@ details.help summary { cursor: pointer; width: max-content; }
 .popup-head.is-receipt { background: #2f8a4c; }
 .popup-head.is-pay { background: #7a4fc2; }
 main:has(.client-rail) { margin-right: 150px; }
-.client-rail { position: fixed; top: 0; right: 0; bottom: 0; width: 150px; background: #fff; border-left: 1px solid #dde3ea;
-  display: flex; flex-direction: column; gap: 8px; padding: 66px 10px 14px; z-index: 5; }
+/* 오른쪽 거래처 버튼 줄은 위 메뉴·바로가기 줄 아래에서 시작 (위를 가리지 않게, 사용자 2026-12-22) */
+.client-rail { position: fixed; top: 88px; right: 0; bottom: 0; width: 150px; background: #fff; border-left: 1px solid #dde3ea;
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 10px 14px; z-index: 4; }
+body:not(:has(.subbar)) .client-rail { top: 52px; }
 .client-rail .rail-title { font-size: 12px; color: #6b7685; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .client-rail .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 64px;
   padding: 8px 6px; color: #fff; font-weight: 700; font-size: 16px; border-radius: 8px; border: 0; gap: 2px; }
