@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}작업일지{% endblock %}
+{% block layout_class %} noside{% endblock %}
+{% block side %}{% endblock %}
+{% block content %}
+{% set works_tab = 'live' %}
+<div class="head-row live-head">
+  {% include "_works_tabs.html" %}
+  <div>
+    {% if where == 'server' %}<span class="muted small">서버 PC 작업일지를 바로 고칩니다 (1분 안에 이 PC 장부에도 들어옴)</span>{% endif %}
+    <a class="btn small" href="{{ src }}" target="_blank" title="새 창으로 열기">새 창 ↗</a>
+    <a class="btn small" href="{{ url_for('wl.lists') }}">작업일지 설정</a>
+  </div>
+</div>
+{% if where == 'folder' %}
+<p class="flash error">공유 폴더로 가져오는 중이라 여기서 고친 내용은 서버 작업일지에 저장되지 않습니다. 서버 PC의 <b>관리자 PC 연결 코드</b>로 연결하면 여기서 바로 고칠 수 있습니다
+  (<a href="{{ url_for('wl.folder') }}">서버 폴더에서 가져오기</a>).</p>
+{% endif %}
+<iframe id="live-frame" class="live-frame" src="{{ src }}" title="작업일지"></iframe>
+<script>
+(function () {  // 창 높이에 맞춰 화면을 꽉 채운다
+  var f = document.getElementById('live-frame');
+  function fit() { f.style.height = Math.max(300, window.innerHeight - f.getBoundingClientRect().top - 6) + 'px'; }
+  fit(); window.addEventListener('resize', fit);
+})();
+</script>
+{% endblock %}

@@ -276,3 +276,17 @@ def test_admin_fetches_by_server_address(app, client, tmp_path, monkeypatch):
     assert len([c for c in calls if c.endswith("/work/sync/db")]) == n
     # 관리자 프로그램에는 사본 주소가 없다
     assert client.get("/work/sync/db").status_code == 404
+
+
+def test_admin_works_live_embeds_server_pages(client, app):
+    """관리자 작업일지 = 프로그램 안에 입력 화면. 서버 연결 코드가 있으면 서버 PC 화면을 띄워 거기 저장."""
+    page = client.get("/works/live").get_data(as_text=True)
+    assert 'id="live-frame"' in page and 'src="/work/sheet"' in page
+    with app.app_context():
+        from iclearbook.db import get_db
+        db = get_db()
+        db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('worklog_folder', 'http://10.0.0.5:5100#ABCDEFGH')")
+        db.commit()
+    page = client.get("/works/live?page=contacts").get_data(as_text=True)
+    assert 'src="http://10.0.0.5:5100/work/contacts"' in page and "ABCDEFGH" not in page
+    assert "작업 목록 (장부)" in page

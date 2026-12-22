@@ -729,6 +729,23 @@ def preset_part_delete(ppid):
 
 # ---------- 작업 목록 ----------
 
+@bp.route("/works/live")
+def works_live():
+    """작업일지 입력 화면을 관리자 프로그램 안에서 (사용자 요청 2026-12-22: 새 창 대신 같은 메뉴 안에서).
+    서버 PC에 연결 코드로 이어져 있으면 서버 PC의 작업일지를 그대로 띄운다 → 고친 내용은 서버에 저장되고
+    1분마다 가져오기로 이 PC에도 들어온다. 서버가 따로 없으면(이 PC가 작업일지 서버) 이 PC 화면."""
+    from . import wlsync
+    db = get_db()
+    folder = wlsync.folder_of(db)
+    page = request.args.get("page", "sheet")
+    path = {"sheet": "/work/sheet", "list": "/work/", "ship": "/work/ship", "contacts": "/work/contacts"}.get(page, "/work/sheet")
+    if folder and wlsync.is_url(folder):
+        src, where = wlsync.server_base(folder) + path, "server"
+    else:
+        src, where = path, ("folder" if folder else "local")
+    return render_template("works_live.html", src=src, where=where, page=page)
+
+
 @bp.route("/works")
 def works():
     db = get_db()

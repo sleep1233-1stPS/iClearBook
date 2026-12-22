@@ -1,8 +1,8 @@
 <div class="head-row">
   <h1>작업일지 설정</h1>
   <div>
-    <a class="btn" href="{{ url_for('work.index') if wl_only else url_for('main.works') }}">작업 목록</a>
-    <a class="btn" href="{{ url_for('work.index') }}" target="_blank" title="직원들이 보는 화면을 새 탭으로">직원 작업일지 화면 열기</a>
+    <a class="btn" href="{{ url_for('work.index') if wl_only else url_for('main.works_live') }}">{{ '작업 목록' if wl_only else '작업일지' }}</a>
+    {% if wl_only %}<a class="btn" href="{{ url_for('work.index') }}" target="_blank" title="직원들이 보는 화면을 새 탭으로">직원 작업일지 화면 열기</a>{% endif %}
     {% if wl_only %}<form method="post" action="{{ url_for('wl.quit_server') }}" class="inline"><button type="button" class="btn danger" title="서버를 끄면 직원 PC에서 작업일지를 쓸 수 없습니다" onclick="if (confirm('작업일지 서버를 끌까요? 끄면 직원 PC에서 작업일지가 열리지 않습니다.')) this.form.submit()">서버 끄기</button></form>{% endif %}
   </div>
 </div>
@@ -16,7 +16,7 @@
   <a href="{{ url_for('wl.access') }}" class="{{ 'on' if wl_tab == 'access' }}">{{ '직원 PC 연결' if wl_only else '직원 접속' }}</a>
   {% if wl_only %}<a href="{{ url_for('upd.page') }}" class="{{ 'on' if wl_tab == 'update' }}">업데이트{% if update_new %} <span class="badge warn-badge">새 버전</span>{% endif %}</a>{% endif %}
   {% if not wl_only %}<a href="{{ url_for('wl.folder') }}" class="{{ 'on' if wl_tab == 'folder' }}">서버 폴더에서 가져오기</a>{% endif %}
-  {% if not wl_only %}<a href="{{ url_for('work.ship') }}" target="_blank" title="서버 PC에서 가져온 택배 이력 (보기만)">택배 이력 ↗</a>
-  <a href="{{ url_for('work.contacts') }}" target="_blank" title="서버 PC에서 가져온 거래처 연락처 (보기만)">거래처 연락처 ↗</a>{% endif %}
+  {% if not wl_only %}<a href="{{ url_for('main.works_live', page='ship') }}" title="서버 PC 작업일지의 택배 이력 (여기서 고치면 서버에 저장)">택배 이력</a>
+  <a href="{{ url_for('main.works_live', page='contacts') }}" title="서버 PC 작업일지의 거래처 연락처 (여기서 고치면 서버에 저장)">거래처 연락처</a>{% endif %}
   <a href="{{ url_for('wl.help_tab') }}" class="tab-end {{ 'on' if wl_tab == 'help' }}">🛠 문제 해결</a>
 </div>

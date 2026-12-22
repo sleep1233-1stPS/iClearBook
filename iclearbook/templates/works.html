@@ -3,10 +3,10 @@
 {% block content %}
 {% if client_id %}{% set client = (clients | selectattr('id', 'equalto', client_id) | first) %}{% endif %}
 {% if client %}{% set tab = 'works' %}{% include "_client_tabs.html" %}{% endif %}
+{% if not client %}{% set works_tab = 'list' %}{% include "_works_tabs.html" %}{% endif %}
 <div class="head-row">
   <h1>{{ '작업 목록' if not client else '' }}</h1>
   <div>
-    <a class="btn" href="{{ url_for('work.index') }}" target="_blank" title="직원들이 쓰는 작업일지 입력 화면 (새 탭)">작업일지 입력 화면</a>
     <a class="btn" href="{{ url_for('wl.lists') }}" title="원단·장비·호기·프로파일 목록, 직원 PC 접속">작업일지 설정{% if wl_pending %} <span class="badge warn-badge">{{ wl_pending }}</span>{% endif %}</a>
     <a class="btn" href="{{ url_for('work.excel', month=month or '') }}" title="회사 작업일지 엑셀과 같은 모양 (월을 고르지 않으면 이번 달)">엑셀 내보내기</a>
     <a class="btn" href="{{ url_for('main.works_import') }}">예전 엑셀 불러오기</a>
@@ -24,7 +24,7 @@
 <p class="summary">{{ works|length }}건
   {% for unit, total in totals.items() %} · {{ unit }} {{ '%.1f' % total }}{% endfor %}</p>
 <div class="scroll">
-<table class="grid works">
+<table class="grid works fit">
   <tr><th>No.</th><th>일자</th><th>거래처</th><th>장부 품목명</th><th>발주량</th><th class="num">작업량</th><th>단위</th>
       <th>장비</th><th>원단</th><th>특이사항</th><th>장부</th><th></th></tr>
   {% for w in works %}

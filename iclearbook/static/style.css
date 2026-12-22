@@ -705,3 +705,12 @@ body.sheet-body.ms-body .sheet-hint { white-space: normal; }
 .sheet:not(.editing) td input { caret-color: transparent; }
 .sheet:not(.editing) td input::selection { background: transparent; color: inherit; }
 .sheet:not(.editing) td input::-moz-selection { background: transparent; color: inherit; }
+
+/* 관리자 작업일지: 입력 화면을 프로그램 안에 띄움 (2026-12-22) */
+.live-head { margin-bottom: 6px; align-items: flex-end; }
+.live-head .tabs { margin: 0; }
+.live-frame { display: block; width: 100%; border: 1px solid #c4ccd6; border-radius: 6px; background: #fff; }
+/* 작업 목록: 창 폭에 맞춰 글이 긴 칸은 줄바꿈 (가로 막대 없이) */
+.grid.works.fit td { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; vertical-align: top; }
+.grid.works.fit td:nth-child(1), .grid.works.fit td:nth-child(2), .grid.works.fit td.num, .grid.works.fit td:nth-child(7), .grid.works.fit td:last-child { white-space: nowrap; }
+.layout.noside { grid-template-columns: 1fr; }

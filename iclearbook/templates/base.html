@@ -23,7 +23,7 @@
         <a href="{{ url_for('main.statements') }}">거래명세서</a>
         <a href="{{ url_for('main.mail_list') }}">메일 발송</a>
         <a href="{{ url_for('main.tax_list') }}">세금계산서</a>
-        <a href="{{ url_for('main.works') }}">작업일지</a>
+        <a href="{{ url_for('main.works_live') }}">작업일지</a>
       </span>
     </span>
     <i class="nav-sep"></i>
@@ -69,7 +69,7 @@
     (url_for('main.statements'), '거래명세서', ep.startswith('main.statement')),
     (url_for('main.mail_list'), '메일 발송', ep.startswith('main.mail')),
     (url_for('main.tax_list'), '세금계산서', ep.startswith('main.tax')),
-    (url_for('main.works'), '작업일지', ep.startswith(('main.works', 'wl.')))] %}
+    (url_for('main.works_live'), '작업일지', ep.startswith(('main.works', 'wl.')))] %}
 {% elif in_sum %}
   {% set sub_name = '집계' %}
   {% set subs = [
@@ -91,7 +91,7 @@
   </span>
 </nav>
 {% endif %}
-<div class="layout">
+<div class="layout{% block layout_class %}{% endblock %}">
 {% block side %}
 <aside class="side">
   <div class="side-head">
