@@ -761,3 +761,4 @@ table.lines.focused button[value^="up:"], table.lines.focused button[value^="dow
 .cf-pop .cf-n { margin-left: auto; color: #889; font-size: 11px; }
 .cf-pop .cf-btns { display: flex; gap: 6px; }
 .cf-clear { background: #fff4d6; }
+th.cf-focus { outline: 2px solid #1f6feb; outline-offset: -2px; background: #dbe8ff !important; }

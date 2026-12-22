@@ -689,6 +689,10 @@
       case 'ArrowUp': case 'ArrowDown':
         e.preventDefault();
         if (e.shiftKey) go(step(sel.fr, k === 'ArrowUp' ? -1 : 1), sel.fc, true);
+        else if (k === 'ArrowUp' && colF && !editMode && !e.altKey && step(sel.cr, -1) === sel.cr) {
+          // 맨 위 줄에서 ↑ = 열 이름으로 (엑셀처럼, 거기서 Alt+↓ 로 필터). ↓·Esc 면 이 칸으로 돌아옴
+          const r0 = sel.cr; inp.blur(); colF.enterHead(sel.cc, ci => go(r0, ci));
+        }
         else go(step(sel.cr, k === 'ArrowUp' ? -1 : 1), sel.cc);
         return;
       case 'ArrowLeft': case 'ArrowRight': {

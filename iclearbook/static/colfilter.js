@@ -26,7 +26,33 @@
       const n = Object.keys(filters).length;
       clearBtn.hidden = !n; clearBtn.textContent = '필터 풀기 (' + n + '열)';
     }
-    function close() { if (pop) { pop.remove(); pop = null; popCi = -1; } }
+    function close() {
+      if (pop) { pop.remove(); pop = null; popCi = -1; }
+      if (headCi >= 0) { const th = ths()[headCi]; if (th) th.focus({ preventScroll: true }); }  // 키보드로 열었으면 열 이름으로 돌아감
+    }
+    // ---- 키보드로 열 이름에 올라가기 (엑셀처럼: 첫 줄에서 ↑ → 열 이름, ←→ 옆 열, Alt+↓·Enter 필터 열기, ↓·Esc 표로) ----
+    let headCi = -1, headExit = null;
+    function paintHead() { ths().forEach((th, i) => th.classList.toggle('cf-focus', i === headCi)); }
+    function enterHead(ci, onExit) {
+      const list = ths(); if (!list.length) return;
+      headCi = Math.max(0, Math.min(list.length - 1, ci)); headExit = onExit;
+      const th = list[headCi]; th.tabIndex = -1; th.focus({ preventScroll: true });
+      th.scrollIntoView({ block: 'nearest', inline: 'nearest' }); paintHead();
+    }
+    function leaveHead(back) {
+      if (headCi < 0) return;
+      const ci = headCi, cb = headExit; headCi = -1; headExit = null; paintHead();
+      if (back && cb) cb(ci);
+    }
+    document.addEventListener('keydown', e => {
+      if (headCi < 0 || pop) return;
+      const k = e.key, list = ths();
+      e.preventDefault(); e.stopPropagation();  // 열 이름에 있을 때 글자·Delete·붙여넣기는 아무것도 안 함
+      if ((e.altKey && k === 'ArrowDown') || k === 'Enter' || k === ' ' || k === 'F4') { open(headCi, list[headCi]); return; }
+      if (k === 'ArrowLeft' || k === 'ArrowRight') { enterHead(headCi + (k === 'ArrowLeft' ? -1 : 1), headExit); return; }
+      if (k === 'ArrowDown' || k === 'Escape' || k === 'Tab') { leaveHead(true); return; }
+    }, true);
+    document.addEventListener('mousedown', e => { if (headCi >= 0 && !(pop && pop.contains(e.target)) && !(e.target.closest && e.target.closest('.cf-btn'))) leaveHead(false); }, true);
     function open(ci, th) {
       close();
       const counts = new Map();
@@ -64,7 +90,13 @@
       pop.querySelector('.cf-off').addEventListener('click', () => { delete filters[o.key(ci)]; close(); paintBtns(); o.onChange(); });
       pop.addEventListener('keydown', e => {
         if (e.key === 'Escape') { e.preventDefault(); close(); }
-        if (e.key === 'Enter') { e.preventDefault(); pop.querySelector('.cf-ok').click(); }
+        else if (e.key === 'Enter' && !(e.target.tagName === 'BUTTON')) { e.preventDefault(); pop.querySelector('.cf-ok').click(); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {  // 찾기 칸 ↔ (모두 고르기) ↔ 값들 사이를 화살표로
+          e.preventDefault();
+          const items = [q, all, ...boxes()], i = items.indexOf(document.activeElement);
+          const n = items[Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+          n.focus(); if (n.scrollIntoView) n.closest('label') ? n.closest('label').scrollIntoView({ block: 'nearest' }) : 0;
+        }
         e.stopPropagation();
       });
       document.body.appendChild(pop);
@@ -91,6 +123,7 @@
       },
       active() { return Object.keys(filters).length > 0; },
       refresh() { addBtns(); paintBtns(); },  // 머리글을 새로 그린 뒤
+      enterHead, inHead: () => headCi >= 0,
       clear() { Object.keys(filters).forEach(k => delete filters[k]); close(); paintBtns(); o.onChange(); },
     };
     addBtns(); paintBtns();
