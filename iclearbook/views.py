@@ -201,9 +201,10 @@ def client_prices(cid):
 
 def _save_flags(db, cid):
     vm = request.form.get("vat_mode", "")
-    db.execute("UPDATE clients SET mail_excel = ?, long_overdue = ?, vat_mode = ? WHERE id = ?",
+    bb = request.form.get("bill_basis", "")
+    db.execute("UPDATE clients SET mail_excel = ?, long_overdue = ?, vat_mode = ?, bill_basis = ? WHERE id = ?",
                (1 if request.form.get("mail_excel") else 0, 1 if request.form.get("long_overdue") else 0,
-                vm if vm in stm.VAT_MODES else "", cid))
+                vm if vm in stm.VAT_MODES else "", bb if bb in stm.BILL_BASIS else "", cid))
 
 
 @bp.route("/clients/<int:cid>/overdue", methods=["POST"])

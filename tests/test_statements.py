@@ -313,3 +313,13 @@ def test_sort_lines_by_date_kind_name(client, app, tmp_path):
     assert names() == ["11/10-나", "메모 줄", "11/9-다", "11/2-가택배비"]
     client.post("/statements/1/save", data={"issue_date": "2026-11-30", "op": "sort:name"})
     assert names() == ["11/2-가택배비", "11/10-나", "11/9-다", "메모 줄"]
+
+
+def test_order_garments_not_dropped_and_bill_basis():
+    w = {"ledger_name": "12/2-가나 샘플", "work_qty": 7.9, "unit": "야드", "order_qty": "반팔세트 4벌"}
+    both = stm.guess_lines(w, [])
+    assert [(l["unit"], l["qty"]) for l in both] == [("야드", 7.9), ("벌", 4)]  # 프리셋 없어도 벌 줄이 빠지지 않음
+    assert [(l["unit"], l["qty"]) for l in stm.guess_lines(w, [], "yard")] == [("야드", 7.9)]
+    assert [(l["unit"], l["qty"]) for l in stm.guess_lines(w, [], "garment")] == [("벌", 4)]
+    only = stm.guess_lines(dict(w, work_qty=None, order_qty="반팔상의 1장"), [], "yard")
+    assert len(only) == 1 and "청구 기준" in only[0]["flag"]  # 기준에 맞는 수량이 없어도 말없이 빠지지 않음

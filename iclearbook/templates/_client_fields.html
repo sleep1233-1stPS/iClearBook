@@ -12,7 +12,10 @@
   <label class="newrow">기본 부가세 <select name="vat_mode">
       {% for v, label in [('', '별도 (10% 더함)'), ('없음', '없음'), ('포함', '단가에 포함')] %}
       <option value="{{ v }}" {{ 'selected' if (client.vat_mode or '') == v }}>{{ label }}</option>{% endfor %}</select></label>
-  <p class="muted small wide" style="margin:0">새로 만드는 거래명세서(작업일지에서 만들기·판매 입력)에 이 값이 먼저 들어갑니다. 명세서마다 바꿀 수 있고, 이미 만든 명세서는 바뀌지 않습니다.</p>
+  <label>명세서 청구 기준 <select name="bill_basis">
+      {% for v, label in [('', '인쇄(야드)·유니폼(장·벌) 둘 다'), ('yard', '인쇄(야드)만'), ('garment', '유니폼(장·벌)만')] %}
+      <option value="{{ v }}" {{ 'selected' if (client.bill_basis or '') == v }}>{{ label }}</option>{% endfor %}</select></label>
+  <p class="muted small wide" style="margin:0">기본 부가세는 새로 만드는 거래명세서(작업일지에서 만들기·판매 입력)에 먼저 들어갑니다(명세서마다 바꿀 수 있음). 청구 기준은 작업일지에서 명세서를 만들 때 작업량(야드)과 발주량(반팔세트 4벌 등) 중 무엇으로 줄을 만들지입니다. 이미 만든 명세서는 바뀌지 않습니다.</p>
   <label class="wide check-line"><input type="checkbox" name="mail_excel" value="1" {{ 'checked' if client.mail_excel }}>
     거래명세서 메일 보낼 때 <b>엑셀 파일(.xlsx)</b>도 같이 붙이기 <span class="muted">(엑셀로 달라는 업체만 체크)</span></label>
   <div class="wide overdue-box {{ 'on' if client.long_overdue }}">

@@ -47,7 +47,10 @@ def _client_presets(db, client_id):
     ).fetchall()
 
 
-def guess_lines(work, presets):
+BILL_BASIS = {"": "인쇄(야드)·유니폼(장·벌) 둘 다", "yard": "인쇄(야드)만", "garment": "유니폼(장·벌)만"}
+
+
+def guess_lines(work, presets, basis=""):
     """작업 1건에서 명세서 줄 후보를 만든다.
 
     - 작업량·단위가 있으면: 같은 단위의 '인쇄' 프리셋(없으면 같은 단위 아무 프리셋) 단가로 1줄
@@ -71,6 +74,10 @@ def guess_lines(work, presets):
             "flag": ("작업량 '-': 수량을 직접 넣어 주세요 (빈 칸 그대로 두려면 그냥 확정)" if dash else "")
             + ("" if preset else (" / " if dash else "") + f"단가 없음: 이 업체에 '{unit}' 단위 프리셋이 없습니다"),
         })
+    garment_unit = (work["unit"] or "") in ("장", "벌", "개")  # 작업량 자체가 장·벌이면 그 줄이 곧 의류 줄
+    for l in lines:
+        l["print"] = not garment_unit
+    n_print = len(lines)
     order = work["order_qty"] or ""
     for p in presets:
         if p["category"] not in ("유니폼", "재단"):
@@ -87,8 +94,8 @@ def guess_lines(work, presets):
                 "preset_id": p["id"],
                 "flag": f"수량 추정: 발주량 '{order}'에서 읽음",
             })
-    if not lines and work["work_qty"] is None:
-        # 작업량 없이 '긴바지 3장', '반팔상의 1장' 처럼 의류 수량만 적힌 줄
+    if len(lines) == n_print and not (garment_unit and n_print):
+        # 발주량의 '반팔세트 4벌', '긴바지 3장' 같은 의류 수량 (작업량이 있어도, 프리셋이 없어도 빠지지 않게 — 2026-12-22 고침)
         for seg in re.split(r"[,\n]", order):
             m = GARMENT_RE.fullmatch(seg.strip())
             if not m:
@@ -105,6 +112,15 @@ def guess_lines(work, presets):
                 "flag": f"수량 추정: 발주량 '{order}'에서 읽음"
                 + ("" if preset else f" / 단가 없음: '{name}' 프리셋이 없습니다"),
             })
+    if basis in ("yard", "garment") and lines:
+        is_print = [bool(l.get("print")) for l in lines]
+        kept = [l for l, pr in zip(lines, is_print) if pr == (basis == "yard")]
+        if not kept:  # 청구 기준에 맞는 수량이 없는 작업도 말없이 빠지지 않게
+            want = "인쇄(야드)" if basis == "yard" else "유니폼(장·벌)"
+            l = dict(lines[0])
+            l["flag"] = (f"이 거래처 청구 기준은 {want}인데 그 수량이 없어 다른 줄을 넣었습니다 / " + (l["flag"] or "")).rstrip(" /")
+            kept = [l]
+        lines = kept
     if not lines:
         lines.append({
             "item_name": item, "spec": "", "unit": work["unit"] or "", "qty": 0, "unit_price": 0,
@@ -210,11 +226,13 @@ def generate_for_month(db, month, include_service=False, today=None, only_client
             ).lastrowid
             made += 1
         presets = _client_presets(db, client_id)
+        cb = db.execute("SELECT bill_basis FROM clients WHERE id = ?", (client_id,)).fetchone()
+        basis = (cb[0] if cb else "") or ""
         order = db.execute(
             "SELECT COALESCE(MAX(sort_order), 0) FROM statement_lines WHERE statement_id = ?", (sid,)
         ).fetchone()[0]
         for w in items:
-            for line in guess_lines(w, presets):
+            for line in guess_lines(w, presets, basis):
                 if "sample" in w.keys() and w["sample"]:
                     line["flag"] = ("샘플·테스트 작업: 청구할지 확인 / " + (line["flag"] or "")).rstrip(" /")
                 order += 1

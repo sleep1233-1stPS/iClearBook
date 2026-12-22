@@ -352,7 +352,8 @@ ADDED_COLUMNS = [
     ("pb_slips", "tax_mark", "TEXT DEFAULT ''"),             # 판매박사 계산서 표시: 전자 / 세금 / 매입
     ("statements", "printed_at", "TEXT"),
     ("clients", "mail_excel", "INTEGER DEFAULT 0"),
-    ("clients", "vat_mode", "TEXT DEFAULT ''"),              # 이 거래처 기본 부가세 ('' 별도 / 없음 / 포함) → 새 명세서·판매 입력
+    ("clients", "vat_mode", "TEXT DEFAULT ''"),
+    ("clients", "bill_basis", "TEXT DEFAULT ''"),            # 명세서 청구 기준 ('' 둘 다 / yard 인쇄만 / garment 장·벌만)              # 이 거래처 기본 부가세 ('' 별도 / 없음 / 포함) → 새 명세서·판매 입력
 
     ("pb_slips", "dc", "REAL DEFAULT 0"),                    # 판매박사 DC(할인) 금액: 수금·지불 금액 안에 들어 있음
     ("clients", "long_overdue", "INTEGER DEFAULT 0"),          # 장기미수(관리대상)
