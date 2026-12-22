@@ -32,7 +32,12 @@
     }
     // ---- 키보드로 열 이름에 올라가기 (엑셀처럼: 첫 줄에서 ↑ → 열 이름, ←→ 옆 열, Alt+↓·Enter 필터 열기, ↓·Esc 표로) ----
     let headCi = -1, headExit = null;
-    function paintHead() { ths().forEach((th, i) => th.classList.toggle('cf-focus', i === headCi)); }
+    function paintHead() {
+      const list = ths();
+      list.forEach((th, i) => th.classList.toggle('cf-focus', i === headCi));
+      const t = list[0] && list[0].closest('table');  // 열 이름에 있는 동안엔 표의 칸·줄·열 고름 표시를 감춘다 (엑셀처럼 한 곳만)
+      if (t) t.classList.toggle('cf-head', headCi >= 0);
+    }
     function enterHead(ci, onExit) {
       const list = ths(); if (!list.length) return;
       headCi = Math.max(0, Math.min(list.length - 1, ci)); headExit = onExit;

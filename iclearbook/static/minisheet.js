@@ -588,7 +588,7 @@
         if (shift) go(step(sel.fr, k === 'ArrowUp' ? -1 : 1), sel.fc, true);
         else if (k === 'ArrowUp' && colF && !editMode && !e.altKey && step(sel.cr, -1) === sel.cr) {
           // 맨 위 줄에서 ↑ = 열 이름으로 (엑셀처럼, 거기서 Alt+↓ 로 필터). ↓·Esc 면 이 칸으로 돌아옴
-          const r0 = sel.cr; inp.blur(); colF.enterHead(sel.cc, ci => go(r0, ci));
+          inp.blur(); colF.enterHead(sel.cc, ci => go(step(-1, 1), ci));  // 돌아올 땐 지금 열의 보이는 첫 줄
         }
         else go(step(sel.cr, k === 'ArrowUp' ? -1 : 1), sel.cc);
         return;

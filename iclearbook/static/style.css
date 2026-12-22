@@ -762,3 +762,8 @@ table.lines.focused button[value^="up:"], table.lines.focused button[value^="dow
 .cf-pop .cf-btns { display: flex; gap: 6px; }
 .cf-clear { background: #fff4d6; }
 th.cf-focus { outline: 2px solid #1f6feb; outline-offset: -2px; background: #dbe8ff !important; }
+table.cf-head td.cur, table.cf-head td.cur input { box-shadow: none !important; }
+table.cf-head tr.letters th.hsel, table.cf-head tbody th.rh.hsel { background: inherit; color: inherit; font-weight: inherit; }
+table.cf-head td.lst.cur::after { display: none !important; }
+.cf-clear[hidden] { display: none; }
+.sheet.cf-head tbody td.sel, .sheet.cf-head tr.dirty td.sel { background: none; }
