@@ -199,3 +199,20 @@ def test_shipping_fee_lines_prepaid_only(client, app):
         assert [tuple(l)[:5] for l in lines] == [("11/2-택배비", "", "건", 1, 4000), ("11/5-택배비", "라마상회", "건", 1, 0)]
         assert lines[1]["flag"].startswith("택배비 금액이 비어")
         assert stm.generate_for_month(db, "2026-11")["ships"] == 0  # 두 번 청구 안 함
+
+
+def test_dash_qty_line_kept_blank_and_confirm_asks(client, app, tmp_path):
+    """예전 엑셀 작업량 '-' 줄도 명세서에 들어가고 수량은 빈 칸, 확정 버튼은 한 번 더 묻는다."""
+    f = make_worklog(tmp_path / "w.xlsx", [
+        row(1, (2026, 11, 9), "다라스포츠", "바람막이", 5.2),
+        row(2, (2026, 11, 9), "다라스포츠", "바람막이 2", "-"),
+    ])
+    with open(f, "rb") as fh:
+        client.post("/works/import", data={"file": (io.BytesIO(fh.read()), "w.xlsx")}, content_type="multipart/form-data")
+    client.post("/presets/add", data={"client_id": "1", "category": "인쇄", "name": "인쇄", "unit": "야드", "unit_price": "3700"})
+    client.post("/statements/generate", data={"month": "2026-11"})
+    with app.app_context():
+        lines = get_db().execute("SELECT * FROM statement_lines WHERE statement_id = 1 ORDER BY sort_order").fetchall()
+    assert [ln["qty"] for ln in lines] == [5.2, 0] and lines[1]["unit_price"] == 3700 and "'-'" in lines[1]["flag"]
+    detail = client.get("/statements/1").get_data(as_text=True)
+    assert "수량이 빈 줄 1개" in detail and "그대로 확정할까요" in detail

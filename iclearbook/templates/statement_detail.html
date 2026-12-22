@@ -29,7 +29,7 @@
         <input form="save" name="item_name" value="{{ l.item_name }}" {{ 'disabled' if locked }}></td>
     <td><input form="save" name="spec" value="{{ l.spec }}" {{ 'disabled' if locked }}></td>
     <td><input form="save" name="unit" value="{{ l.unit }}" class="short" list="units" {{ 'disabled' if locked }}></td>
-    <td><input form="save" name="qty" value="{{ l.qty | qty }}" class="num short" {{ 'disabled' if locked }}></td>
+    <td><input form="save" name="qty" value="{{ l.qty | qty if l.qty else '' }}" placeholder="수량" class="num short" {{ 'disabled' if locked }}></td>
     <td><input form="save" name="unit_price" value="{{ l.unit_price | won }}" class="num mid" {{ 'disabled' if locked }}></td>
     <td class="num">{{ amount(l.qty, l.unit_price) | won }}</td>
     <td class="actions">{% if not locked %}
@@ -113,7 +113,8 @@
 <div class="bottom-actions">
   <form method="post" action="{{ url_for('main.statement_status', sid=st.id) }}" class="inline">
     <input type="hidden" name="action" value="confirm">
-    <button class="btn primary">확정하기</button></form>
+    {% set n_flag = lines | selectattr('flag') | list | length %}{% set n_blank = lines | rejectattr('qty') | list | length %}
+    <button class="btn primary"{% if n_flag or n_blank %} onclick="return confirm('확인할 줄 {{ n_flag }}개{% if n_blank %}, 수량이 빈 줄 {{ n_blank }}개{% endif %}가 남아 있습니다.\n그대로 확정할까요?')"{% endif %}>확정하기</button></form>
   <form method="post" action="{{ url_for('main.statement_status', sid=st.id) }}" class="inline"
         onsubmit="return confirm('이 명세서를 지울까요? 들어 있던 작업은 다시 명세서 만들기에 쓸 수 있습니다.')">
     <input type="hidden" name="action" value="delete"><button class="btn danger">명세서 삭제</button></form>

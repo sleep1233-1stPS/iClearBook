@@ -54,7 +54,9 @@ def guess_lines(work, presets):
     """
     lines = []
     item = work["ledger_name"]
-    if work["work_qty"] is not None and work["work_qty"] > 0:
+    if work["work_qty"] is not None and work["work_qty"] >= 0:
+        # 작업량 '-'(0으로 저장) = 수량을 다른 줄에 합쳐 적은 줄. 명세서에서 빼지 않고 칸은 맞춰 넣되 수량은 비워 둔다 (사용자 요청 2026-12-22)
+        dash = work["work_qty"] == 0
         unit = work["unit"] or "야드"
         same_unit = [p for p in presets if p["unit"] == unit]
         preset = next((p for p in same_unit if p["category"] == "인쇄"), None) or (same_unit[0] if same_unit else None)
@@ -65,7 +67,8 @@ def guess_lines(work, presets):
             "qty": work["work_qty"],
             "unit_price": preset["unit_price"] if preset else 0,
             "preset_id": preset["id"] if preset else None,
-            "flag": "" if preset else f"단가 없음: 이 업체에 '{unit}' 단위 프리셋이 없습니다",
+            "flag": ("작업량 '-': 수량을 직접 넣어 주세요 (빈 칸 그대로 두려면 그냥 확정)" if dash else "")
+            + ("" if preset else (" / " if dash else "") + f"단가 없음: 이 업체에 '{unit}' 단위 프리셋이 없습니다"),
         })
     order = work["order_qty"] or ""
     for p in presets:
@@ -101,7 +104,7 @@ def guess_lines(work, presets):
                 "flag": f"수량 추정: 발주량 '{order}'에서 읽음"
                 + ("" if preset else f" / 단가 없음: '{name}' 프리셋이 없습니다"),
             })
-    if not lines and work["work_qty"] != 0:  # 작업량 '-'(0) = 다른 줄에 합쳐 적음 → 빈 줄도 안 만든다
+    if not lines:
         lines.append({
             "item_name": item, "spec": "", "unit": work["unit"] or "", "qty": 0, "unit_price": 0,
             "preset_id": None, "flag": "작업량이 없어 수량·단가를 직접 넣어야 합니다",
