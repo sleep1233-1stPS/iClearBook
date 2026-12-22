@@ -12,8 +12,7 @@
 <form method="post" action="{{ url_for('wl.fabric_save') }}" data-unsaved="원단 정리">
 {% if unlisted %}
 <div class="panel">
-  <h2>예전 작업일지에 쓰인 원단 이름 <span class="muted small">{{ unlisted | length }}개 · 목록에 아직 없음</span>
-    <button class="btn primary small" title="기준 이름을 넣었으면 눌러 저장">원단 정리 저장</button></h2>
+  <h2>예전 작업일지에 쓰인 원단 이름 <span class="muted small">{{ unlisted | length }}개 · 목록에 아직 없음</span></h2>
   <p class="muted small">엑셀 작업일지에서 불러온 이름들입니다. <b>기준 이름</b> 칸에 쓸 이름을 넣으면(목록에서 고르거나 새로 쓰기) 그 이름으로 목록에 들어가고 예전 기록도 바뀝니다.
     띄어쓰기·줄임말(벌/벌집, 뒷/뒷면)만 다른 이름은 미리 채워 두었고, 비슷한 이름은 <b>추천</b> 버튼으로 보여 줍니다(같은 원단이 맞을 때만 누르세요). 비워 두면 그대로 둡니다.</p>
   <table class="grid narrow">
@@ -29,8 +28,7 @@
 </div>
 {% endif %}
 <div class="panel">
-  <h2>원단 목록 <span class="muted small">{{ fabrics | length }}개</span>
-    <button class="btn primary small">원단 정리 저장</button></h2>
+  <h2>원단 목록 <span class="muted small">{{ fabrics | length }}개</span></h2>
   <table class="grid narrow fabric-table">
     <tr><th>원단 이름 (고치면 기록도 함께 바뀜)</th><th>주인</th><th class="num">작업 수</th><th>상태</th><th></th></tr>
     {% for f in fabrics %}
