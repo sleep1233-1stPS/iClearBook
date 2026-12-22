@@ -767,3 +767,6 @@ table.cf-head tr.letters th.hsel, table.cf-head tbody th.rh.hsel { background: i
 table.cf-head td.lst.cur::after { display: none !important; }
 .cf-clear[hidden] { display: none; }
 .sheet.cf-head tbody td.sel, .sheet.cf-head tr.dirty td.sel { background: none; }
+/* 발주량 이름 정리 알림: 업체가 많으면 옆으로 2~3열, 너무 길면 안에서 스크롤 (아래 발행 대기 표가 밀리지 않게) */
+.name-todo ul { columns: 3 300px; column-gap: 28px; margin: 6px 0 0; padding-left: 18px; max-height: 190px; overflow-y: auto; }
+.name-todo li { break-inside: avoid; margin-bottom: 2px; }

@@ -25,8 +25,8 @@
 
 {% if name_todo %}
 <div class="panel name-todo">
-  <b>발주량 이름 정리 필요</b> <span class="muted small">이 달 작업 발주량에 단가와 연결 안 된 이름이 있습니다. 정해 두면 명세서에 따로 줄로 들어갑니다.</span>
-  <ul>{% for cid, cname, us in name_todo[:20] %}
+  <b>발주량 이름 정리 필요 <span class="muted">{{ name_todo|length }}개 업체</span></b> <span class="muted small">이 달 작업 발주량에 단가와 연결 안 된 이름이 있습니다. 정해 두면 명세서에 따로 줄로 들어갑니다.</span>
+  <ul>{% for cid, cname, us in name_todo %}
     <li><a href="{{ url_for('main.client_prices', cid=cid) }}#order-names">{{ cname }}</a>:
       {% for u in us[:8] %}{{ u.name }}{{ ', ' if not loop.last }}{% endfor %}{{ ' …' if us|length > 8 }}</li>{% endfor %}</ul>
 </div>
