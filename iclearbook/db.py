@@ -307,6 +307,18 @@ CREATE TABLE IF NOT EXISTS settings (
 
 -- 관리자가 정리한 이름 바꾸기 기억 (kind = client: 직원이 쓴 업체 이름 → 장부 거래처 이름, fabric: 원단 이름).
 -- 서버 작업일지를 다시 가져와도, 직원이 예전 이름으로 새로 써도 이 표대로 바꿔 넣는다.
+-- 명세서에서 뺀 줄(작업·택배): 명세서 만들기를 다시 눌러도 되살아나지 않게. 그 명세서를 지우면 함께 지워져 다시 들어간다.
+CREATE TABLE IF NOT EXISTS statement_skips (
+    id INTEGER PRIMARY KEY,
+    statement_id INTEGER NOT NULL REFERENCES statements(id) ON DELETE CASCADE,
+    work_log_id INTEGER,
+    ship_key TEXT,
+    item_name TEXT,
+    unit TEXT,
+    qty REAL,
+    at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS name_alias (
     kind TEXT NOT NULL,
     old TEXT NOT NULL,
@@ -340,6 +352,8 @@ ADDED_COLUMNS = [
     ("pb_slips", "tax_mark", "TEXT DEFAULT ''"),             # 판매박사 계산서 표시: 전자 / 세금 / 매입
     ("statements", "printed_at", "TEXT"),
     ("clients", "mail_excel", "INTEGER DEFAULT 0"),
+    ("clients", "vat_mode", "TEXT DEFAULT ''"),              # 이 거래처 기본 부가세 ('' 별도 / 없음 / 포함) → 새 명세서·판매 입력
+
     ("pb_slips", "dc", "REAL DEFAULT 0"),                    # 판매박사 DC(할인) 금액: 수금·지불 금액 안에 들어 있음
     ("clients", "long_overdue", "INTEGER DEFAULT 0"),          # 장기미수(관리대상)
     ("clients", "overdue_note", "TEXT DEFAULT ''"),            # 장기미수 현재 상황 메모            # 명세서 메일에 엑셀 파일도 붙이기

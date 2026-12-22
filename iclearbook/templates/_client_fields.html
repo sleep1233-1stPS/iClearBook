@@ -9,6 +9,10 @@
   <label>휴대폰<input name="mobile" value="{{ client.mobile or '' }}"></label>
   <label class="newrow">담당자<input name="contact" value="{{ client.contact or '' }}"></label>
   <label>명세서 받을 메일<input name="email" type="email" value="{{ client.email or '' }}"></label>
+  <label class="newrow">기본 부가세 <select name="vat_mode">
+      {% for v, label in [('', '별도 (10% 더함)'), ('없음', '없음'), ('포함', '단가에 포함')] %}
+      <option value="{{ v }}" {{ 'selected' if (client.vat_mode or '') == v }}>{{ label }}</option>{% endfor %}</select></label>
+  <p class="muted small wide" style="margin:0">새로 만드는 거래명세서(작업일지에서 만들기·판매 입력)에 이 값이 먼저 들어갑니다. 명세서마다 바꿀 수 있고, 이미 만든 명세서는 바뀌지 않습니다.</p>
   <label class="wide check-line"><input type="checkbox" name="mail_excel" value="1" {{ 'checked' if client.mail_excel }}>
     거래명세서 메일 보낼 때 <b>엑셀 파일(.xlsx)</b>도 같이 붙이기 <span class="muted">(엑셀로 달라는 업체만 체크)</span></label>
   <div class="wide overdue-box {{ 'on' if client.long_overdue }}">

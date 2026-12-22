@@ -738,3 +738,7 @@ main.full { max-width: none; padding-bottom: 8px; }
   box-shadow: 0 4px 16px rgba(0,0,0,.18); font-weight: 600; }
 .unsaved-bar[hidden] { display: none; }
 body.has-unsaved main { padding-bottom: 70px; }
+.kind-filter { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bulk-cancel { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+th.chk, td.chk { width: 28px; text-align: center; }
+tr.picked td { background: #fff1f0; }

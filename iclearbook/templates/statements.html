@@ -9,7 +9,7 @@
   </select></label>
 </form>
 
-<form method="post" action="{{ url_for('main.statements_generate') }}" class="panel generate">
+<form method="post" action="{{ url_for('main.statements_generate') }}" class="panel generate" id="gen-form">
   <input type="hidden" name="month" value="{{ month }}">
   {% if pending_works %}
     <b>명세서에 아직 안 들어간 작업 {{ pending_works }}건</b>이 있습니다.
@@ -21,12 +21,26 @@
     <button class="btn">다시 확인</button>
   {% endif %}
 </form>
+<script>(function () { const g = document.getElementById('gen-form'); if (g) g.addEventListener('submit', e => { e.preventDefault(); window.icbSoft(g); }); })();</script>
 
 <h2>발행 대기 <span class="muted">{{ waiting|length }}장 · 확인할 줄이 많은 순서</span></h2>
+<form method="post" action="{{ url_for('main.statements_cancel') }}" id="cancel-form">
+  <input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="all" value="" id="cancel-all"></form>
+{% if waiting %}
+<div class="bulk-cancel">
+  <button type="button" class="btn small danger" id="cancel-picked" disabled tabindex="-1">고른 명세서 취소</button>
+  <button type="button" class="btn small danger" id="cancel-month" tabindex="-1">{{ month }} 발행 대기 전부 취소</button>
+  <form method="post" action="{{ url_for('main.statements_dupcheck') }}" class="inline" id="dup-form">
+    <input type="hidden" name="month" value="{{ month }}">
+    <button class="btn small" title="판매박사 전표·확정 명세서·판매 입력과 날짜·품명이 겹치는 줄에 ⚠ 표시">이미 발행한 것과 겹침 검사</button></form>
+  <span class="muted small">취소하면 명세서가 지워지고, 들어 있던 작업·택배비는 다시 명세서 만들기에 쓸 수 있습니다. 확정된 명세서는 그대로입니다.</span>
+</div>
+{% endif %}
 <table class="grid">
-  <tr><th>거래처</th><th class="num">품목 줄</th><th>확인 필요</th><th class="num">공급가</th><th class="num">부가세</th><th class="num">합계</th><th>빠진 정보</th><th></th></tr>
+  <tr><th class="chk">{% if waiting %}<input type="checkbox" id="wait-all" title="모두 고르기">{% endif %}</th><th>거래처</th><th class="num">품목 줄</th><th>확인 필요</th><th class="num">공급가</th><th class="num">부가세</th><th class="num">합계</th><th>빠진 정보</th><th></th></tr>
   {% for r in waiting %}
   <tr>
+    <td class="chk"><input type="checkbox" form="cancel-form" name="sid" value="{{ r.s.id }}" class="wait-pick"></td>
     <td><a href="{{ url_for('main.statement_detail', sid=r.s.id) }}">{{ r.s.client_name }}</a></td>
     <td class="num">{{ r.count }}</td>
     <td>{% if r.flags %}<span class="badge warn-badge">{{ r.flags }}줄</span>{% else %}<span class="badge ok-badge">없음</span>{% endif %}</td>
@@ -42,9 +56,28 @@
     </td>
   </tr>
   {% else %}
-  <tr><td colspan="8" class="muted">대기 중인 명세서가 없습니다.</td></tr>
+  <tr><td colspan="9" class="muted">대기 중인 명세서가 없습니다.</td></tr>
   {% endfor %}
 </table>
+<script>
+(function () {
+  const f = document.getElementById('cancel-form'), bp = document.getElementById('cancel-picked'); if (!bp) return;
+  const picks = () => [...document.querySelectorAll('input.wait-pick')];
+  const paint = () => { const n = picks().filter(c => c.checked).length; bp.disabled = !n; bp.textContent = '고른 명세서 취소' + (n ? ' (' + n + '장)' : ''); };
+  const all = document.getElementById('wait-all');
+  all.addEventListener('change', () => { picks().forEach(c => c.checked = all.checked); paint(); });
+  picks().forEach(c => c.addEventListener('change', paint));
+  [bp, document.getElementById('cancel-month')].forEach(b => b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); }));
+  bp.addEventListener('click', e => { if (!e.detail) return; const n = picks().filter(c => c.checked).length;
+    if (n && confirm('고른 발행 대기 명세서 ' + n + '장을 취소할까요?')) { document.getElementById('cancel-all').value = ''; window.icbSoft(f); } });
+  document.getElementById('cancel-month').addEventListener('click', e => { if (!e.detail) return;
+    if (confirm('{{ month }} 발행 대기 명세서 {{ waiting|length }}장을 모두 취소할까요?\n확정된 명세서는 그대로입니다.')) {
+      picks().forEach(c => c.checked = false); document.getElementById('cancel-all').value = '1'; window.icbSoft(f); } });
+  const df = document.getElementById('dup-form');
+  if (df) df.addEventListener('submit', e => { e.preventDefault(); window.icbSoft(df); });
+  paint();
+})();
+</script>
 
 <h2>확정됨 <span class="muted">{{ confirmed|length }}장</span></h2>
 <table class="grid">

@@ -21,10 +21,20 @@
   <label class="grow">메모 <input form="save" name="memo" value="{{ st.memo or '' }}" {{ 'disabled' if locked }}></label>
 </div>
 
+{% if not locked and lines %}
+<div class="panel kind-filter">
+  <b>종류로 고르기</b>
+  {% for k, ids in kinds.items() %}<button type="button" class="btn small kind-pick" data-kind="{{ k }}">{{ k }} <span class="muted">{{ ids|length }}줄</span></button>{% endfor %}
+  <button type="button" class="btn small" id="pick-none">고른 것 풀기</button>
+  <button type="button" class="btn small danger" id="pick-del" disabled tabindex="-1">고른 줄 지우기</button>
+  <span class="muted small">종류 버튼을 누르면 그 종류 줄이 모두 체크됩니다. 지운 줄은 명세서 만들기를 다시 눌러도 들어오지 않습니다.</span>
+</div>
+{% endif %}
 <table class="grid lines" id="lines">
-  <tr><th>품명</th><th>규격</th><th>단위</th><th class="num">수량</th><th class="num">단가</th><th class="num">금액</th><th></th></tr>
+  <tr>{% if not locked %}<th class="chk"><input type="checkbox" id="pick-all" title="모두 고르기"></th>{% endif %}<th>품명</th><th>규격</th><th>단위</th><th class="num">수량</th><th class="num">단가</th><th class="num">금액</th><th></th></tr>
   {% for l in lines %}
-  <tr class="{{ 'flagged' if l.flag }}">
+  <tr class="{{ 'flagged' if l.flag }}" data-kind="{{ line_kind(l) }}">
+    {% if not locked %}<td class="chk"><input type="checkbox" form="save" name="pick" value="{{ l.id }}" class="pick"></td>{% endif %}
     <td><input type="hidden" form="save" name="line_id" value="{{ l.id }}">
         <input form="save" name="item_name" value="{{ l.item_name }}" {{ 'disabled' if locked }}></td>
     <td><input form="save" name="spec" value="{{ l.spec }}" {{ 'disabled' if locked }}></td>
@@ -39,12 +49,49 @@
       <button form="save" name="op" value="delete:{{ l.id }}" class="btn small danger" title="이 줄 삭제"
               onclick="return confirm('이 줄을 지울까요?')">×</button>{% endif %}</td>
   </tr>
-  {% if l.flag %}<tr class="flag-note"><td colspan="7">⚠ {{ l.flag }}</td></tr>{% endif %}
+  {% if l.flag %}<tr class="flag-note"><td colspan="{{ 7 if locked else 8 }}">⚠ {{ l.flag }}</td></tr>{% endif %}
   {% endfor %}
-  <tr class="total"><td colspan="3">합계 (수량 {{ t.qty_sum | qty }})</td><td></td><td class="num">공급가</td><td class="num">{{ t.supply | won }}</td><td></td></tr>
-  <tr class="total"><td colspan="4"></td><td class="num">부가세</td><td class="num">{{ t.vat | won }}</td><td></td></tr>
-  <tr class="total"><td colspan="4"></td><td class="num"><b>합계</b></td><td class="num"><b>{{ t.total | won }}</b></td><td></td></tr>
+  <tr class="total">{% if not locked %}<td></td>{% endif %}<td colspan="3">합계 (수량 {{ t.qty_sum | qty }})</td><td></td><td class="num">공급가</td><td class="num">{{ t.supply | won }}</td><td></td></tr>
+  <tr class="total">{% if not locked %}<td></td>{% endif %}<td colspan="4"></td><td class="num">부가세</td><td class="num">{{ t.vat | won }}</td><td></td></tr>
+  <tr class="total">{% if not locked %}<td></td>{% endif %}<td colspan="4"></td><td class="num"><b>합계</b></td><td class="num"><b>{{ t.total | won }}</b></td><td></td></tr>
 </table>
+{% if skips %}
+<div class="panel skips">
+  <b>뺀 줄 {{ skips|length }}개</b> <span class="muted small">명세서 만들기를 다시 눌러도 들어가지 않습니다:
+  {% for k in skips[:12] %}{{ k.item_name }}{{ ', ' if not loop.last }}{% endfor %}{{ ' …' if skips|length > 12 }}</span>
+  {% if not locked %}<form method="post" action="{{ url_for('main.statement_skips_restore', sid=st.id) }}" class="inline">
+    <button class="btn small">다시 넣기</button></form>{% endif %}
+</div>
+{% endif %}
+<script>
+(function () {
+  // 저장·↑↓·+·× 와 뺀 줄 다시 넣기도 화면을 새로 열지 않고 바꿔 끼움
+  const save = document.getElementById('save');
+  if (save) save.addEventListener('submit', e => { e.preventDefault(); const b = e.submitter;
+    window.icbSoft(save, b && b.name === 'op' ? { op: b.value } : {}); });
+  const rs = document.querySelector('.skips form');
+  if (rs) rs.addEventListener('submit', e => { e.preventDefault(); window.icbSoft(rs); });
+  const picks = () => [...document.querySelectorAll('input.pick')];
+  const del = document.getElementById('pick-del'); if (!del) return;
+  function paint() { const n = picks().filter(c => c.checked).length; del.disabled = !n; del.textContent = '고른 줄 지우기' + (n ? ' (' + n + ')' : '');
+    picks().forEach(c => c.closest('tr').classList.toggle('picked', c.checked)); }
+  const all = document.getElementById('pick-all');
+  all.addEventListener('change', () => { picks().forEach(c => c.checked = all.checked); paint(); });
+  picks().forEach(c => c.addEventListener('change', paint));
+  document.querySelectorAll('.kind-pick').forEach(b => b.addEventListener('click', () => {
+    const rows = picks().filter(c => c.closest('tr').dataset.kind === b.dataset.kind);
+    const on = !rows.every(c => c.checked); rows.forEach(c => c.checked = on); paint(); }));
+  document.getElementById('pick-none').addEventListener('click', () => { picks().forEach(c => c.checked = false); paint(); });
+  del.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); });
+  del.addEventListener('click', e => {
+    if (!e.detail) return;  // 마우스로만
+    const n = picks().filter(c => c.checked).length;
+    if (!n || !confirm('고른 ' + n + '줄을 지울까요? (입력 중인 수정은 함께 저장됩니다)')) return;
+    window.icbSoft(document.getElementById('save'), { op: 'delmany' });
+  });
+  paint();
+})();
+</script>
 <datalist id="units">{% for u in UNITS %}<option>{{ u }}</option>{% endfor %}</datalist>
 
 {% if not locked %}

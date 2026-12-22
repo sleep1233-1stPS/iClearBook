@@ -216,3 +216,77 @@ def test_dash_qty_line_kept_blank_and_confirm_asks(client, app, tmp_path):
     assert [ln["qty"] for ln in lines] == [5.2, 0] and lines[1]["unit_price"] == 3700 and "'-'" in lines[1]["flag"]
     detail = client.get("/statements/1").get_data(as_text=True)
     assert "수량이 빈 줄 1개" in detail and "그대로 확정할까요" in detail
+
+
+def test_cancel_waiting_statements_bulk(client, app, tmp_path):
+    _setup(client, tmp_path)
+    client.post("/statements/generate", data={"month": "2026-11"})
+    with app.app_context():
+        db = get_db()
+        ids = [r[0] for r in db.execute("SELECT id FROM statements ORDER BY id")]
+        db.execute("UPDATE statements SET status = '확정' WHERE id = ?", (ids[1],))
+        db.commit()
+    page = client.get("/statements?month=2026-11").get_data(as_text=True)
+    assert "발행 대기 전부 취소" in page and 'name="sid"' in page
+    client.post("/statements/cancel", data={"month": "2026-11", "sid": [str(ids[0]), str(ids[1])]})
+    with app.app_context():
+        assert [tuple(r) for r in get_db().execute("SELECT id, status FROM statements")] == [(ids[1], "확정")]
+    # 지운 명세서의 작업은 다시 명세서 만들기에 쓰인다
+    client.post("/statements/generate", data={"month": "2026-11"})
+    client.post("/statements/cancel", data={"month": "2026-11", "all": "1"})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM statements WHERE status = '대기'").fetchone()[0] == 0
+        assert get_db().execute("SELECT COUNT(*) FROM statements").fetchone()[0] == 1
+
+
+def test_client_default_vat_follows_new_statements(client, app, tmp_path):
+    _setup(client, tmp_path)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE clients SET vat_mode = '포함' WHERE id = 1")
+        db.commit()
+    client.post("/statements/generate", data={"month": "2026-11"})
+    with app.app_context():
+        modes = dict(get_db().execute("SELECT client_id, vat_mode FROM statements").fetchall())
+    assert modes[1] == "포함" and modes[2] == ""
+    page = client.get("/clients/1/slip?kind=판매").get_data(as_text=True)
+    assert '<option value="포함" selected' in page
+
+
+def test_delete_lines_by_kind_stay_out_and_can_restore(client, app, tmp_path):
+    _setup(client, tmp_path)
+    client.post("/statements/generate", data={"month": "2026-11"})
+    with app.app_context():
+        ls = get_db().execute("SELECT * FROM statement_lines WHERE statement_id = 1").fetchall()
+    assert {stm.line_kind(l) for l in ls} == {"인쇄"}
+    page = client.get("/statements/1").get_data(as_text=True)
+    assert 'data-kind="인쇄"' in page and "고른 줄 지우기" in page
+    client.post("/statements/1/save", data={"issue_date": "2026-11-30", "op": "delmany", "pick": [str(ls[0]["id"])],
+                                            "line_id": [str(l["id"]) for l in ls]})
+    client.post("/statements/generate", data={"month": "2026-11"})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM statement_lines WHERE statement_id = 1").fetchone()[0] == len(ls) - 1
+    assert "뺀 줄 1개" in client.get("/statements/1").get_data(as_text=True)
+    client.post("/statements/1/skips/restore")
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM statement_lines WHERE statement_id = 1").fetchone()[0] == len(ls)
+
+
+def test_duplicate_with_issued_sale_is_flagged(client, app, tmp_path):
+    _setup(client, tmp_path)
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO pb_slips (id, client_id, slip_date, kind) VALUES (9, 1, '2026-11-20', '판매')")
+        db.execute("INSERT INTO pb_lines (slip_id, item_name) VALUES (9, '11/9-바람막이 인쇄')")
+        db.commit()
+    res = client.post("/statements/generate", data={"month": "2026-11"}, follow_redirects=True)
+    assert "겹칠 수 있는 줄 1개" in res.get_data(as_text=True)
+    with app.app_context():
+        flags = dict(get_db().execute("SELECT item_name, flag FROM statement_lines").fetchall())
+    assert stm.DUP_MARK in flags["11/9-바람막이"] and "판매박사" in flags["11/9-바람막이"]
+    assert stm.DUP_MARK not in (flags["11/10-MCP"] or "")
+    # 검사 버튼은 같은 표시를 두 번 붙이지 않는다
+    client.post("/statements/dupcheck", data={"month": "2026-11"})
+    with app.app_context():
+        f = get_db().execute("SELECT flag FROM statement_lines WHERE item_name = '11/9-바람막이'").fetchone()[0]
+    assert f.count(stm.DUP_MARK) == 1

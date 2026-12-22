@@ -1,6 +1,7 @@
 """작업 목록 -> 거래명세서 자동 작성과 금액 계산."""
 import calendar
 import datetime as dt
+import difflib
 import re
 
 VAT_RATE = 0.1
@@ -142,6 +143,7 @@ def billable_shipments(db, month):
         return [], []
     start, end = month_range(month)
     done = {r[0] for r in db.execute("SELECT ship_key FROM statement_lines WHERE COALESCE(ship_key, '') != ''")}
+    done |= {r[0] for r in db.execute("SELECT ship_key FROM statement_skips WHERE COALESCE(ship_key, '') != ''")}
     clients = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM clients")}
     out, unknown = [], []
     for r in db.execute("SELECT * FROM wl_shipments WHERE ship_date BETWEEN ? AND ? ORDER BY ship_date, id", (start, end)):
@@ -160,7 +162,7 @@ def billable_shipments(db, month):
     return out, unknown
 
 
-def generate_for_month(db, month, include_service=False, today=None):
+def generate_for_month(db, month, include_service=False, today=None, only_client=None):
     """해당 월에 아직 명세서에 들어가지 않은 작업을 거래처별 '대기' 명세서로 만든다.
 
     직원이 작업일지 프로그램에 입력한 작업은 인쇄나 프레스 완료 날짜가 있어야(작업이 끝나야) 들어간다.
@@ -175,18 +177,23 @@ def generate_for_month(db, month, include_service=False, today=None):
             WHERE w.work_date BETWEEN ? AND ? AND w.client_id IS NOT NULL {status_cond}
               AND (w.source_file != '프로그램' OR w.print_done IS NOT NULL OR w.press_done IS NOT NULL)
               AND NOT EXISTS (SELECT 1 FROM statement_lines l WHERE l.work_log_id = w.id)
+              AND NOT EXISTS (SELECT 1 FROM statement_skips k WHERE k.work_log_id = w.id)
+              AND (? IS NULL OR w.client_id = ?)
             ORDER BY w.client_id, w.work_date, w.source_no""",
-        (start, end),
+        (start, end, only_client, only_client),
     ).fetchall()
     made = added = 0
     by_client = {}
     for w in works:
         by_client.setdefault(w["client_id"], []).append(w)
     ships, unknown = billable_shipments(db, month)
+    if only_client is not None:
+        ships, unknown = [s for s in ships if s[0] == only_client], []
     ship_by = {}
     for cid, r, fee in ships:
         ship_by.setdefault(cid, []).append((r, fee))
         by_client.setdefault(cid, [])
+    touched = []
     for client_id, items in by_client.items():
         st = db.execute(
             "SELECT id FROM statements WHERE client_id = ? AND period_start = ? AND period_end = ? AND status = '대기'",
@@ -195,9 +202,11 @@ def generate_for_month(db, month, include_service=False, today=None):
         if st:
             sid = st["id"]
         else:
+            vm = db.execute("SELECT vat_mode FROM clients WHERE id = ?", (client_id,)).fetchone()
+            vm = (vm[0] if vm else "") or ""
             sid = db.execute(
-                "INSERT INTO statements (client_id, period_start, period_end, issue_date) VALUES (?, ?, ?, ?)",
-                (client_id, start, end, default_issue_date(end, today)),
+                "INSERT INTO statements (client_id, period_start, period_end, issue_date, vat_mode) VALUES (?, ?, ?, ?, ?)",
+                (client_id, start, end, default_issue_date(end, today), vm if vm in VAT_MODES else ""),
             ).lastrowid
             made += 1
         presets = _client_presets(db, client_id)
@@ -230,9 +239,126 @@ def generate_for_month(db, month, include_service=False, today=None):
                  order, ship_key(r)),
             )
             added += 1
+        touched.append(sid)
     db.commit()
-    return {"statements": made, "lines": added, "works": len(works), "ships": len(ships),
+    dups = sum(check_dups(db, sid) for sid in touched)
+    return {"dups": dups, "statements": made, "lines": added, "works": len(works), "ships": len(ships),
             "ship_unknown": sorted(set(unknown))}
+
+
+DUP_MARK = "이미 발행된 것과 겹칠 수 있음"
+_DATE_NAME = re.compile(r"^\s*(\d{1,2})\s*/\s*(\d{1,2})\s*-?\s*(.*)$")
+
+
+def _split_name(name):
+    """'12/9-바람막이 인쇄' → ('12/9', '바람막이인쇄'). 날짜 없으면 ('', 이름)."""
+    m = _DATE_NAME.match(name or "")
+    if not m:
+        return "", re.sub(r"\s+", "", (name or "").lower())
+    return f"{int(m.group(1))}/{int(m.group(2))}", re.sub(r"\s+", "", m.group(3).lower())
+
+
+def _similar(a, b):
+    return bool(a and b) and (a in b or b in a or difflib.SequenceMatcher(None, a, b).ratio() >= 0.75)
+
+
+def issued_items(db, client_id, month, exclude_sid=None):
+    """이 거래처에 이미 발행한 품목들: 판매박사 판매 전표, 판매 입력·확정 명세서(작업일지와 연결 안 된 줄 포함).
+    [(날짜 'M/D', 이름, 설명)]. 그 달 ~ 다음 달 말 전표까지 본다 (12월 작업을 1월 전표로 끊은 경우)."""
+    start, end = month_range(month)
+    y, m = int(month[:4]), int(month[5:7])
+    nxt = f"{y + (m == 12)}-{1 if m == 12 else m + 1:02d}"
+    end2 = month_range(nxt)[1]
+    out = []
+    try:
+        for r in db.execute("SELECT l.item_name, s.slip_date FROM pb_lines l JOIN pb_slips s ON s.id = l.slip_id "
+                            "WHERE s.client_id = ? AND s.kind = '판매' AND s.slip_date BETWEEN ? AND ?",
+                            (client_id, start, end2)):
+            d, n = _split_name(r["item_name"])
+            out.append((d, n, f"판매박사 {r['slip_date'][5:].replace('-', '/')} 전표 '{r['item_name']}'"))
+    except Exception:  # 판매박사 표가 없는 DB
+        pass
+    for r in db.execute("SELECT l.item_name, l.work_log_id, l.ship_key, s.id AS sid, s.status, s.issue_date FROM statement_lines l "
+                        "JOIN statements s ON s.id = l.statement_id WHERE s.client_id = ? "
+                        "AND s.issue_date BETWEEN ? AND ?", (client_id, start, end2)):
+        if r["sid"] == exclude_sid and (r["work_log_id"] or r["ship_key"]):
+            continue  # 같은 명세서 안의 작업일지 줄끼리는 비교하지 않음 (같은 날 같은 작업 여러 건일 수 있음)
+        if r["sid"] != exclude_sid and r["status"] == "대기" and r["work_log_id"]:
+            continue  # 다른 대기 명세서의 작업일지 줄은 이미 '작업으로' 걸러짐
+        d, n = _split_name(r["item_name"])
+        what = "확정 명세서" if r["status"] == "확정" else "이 명세서에 직접 넣은 줄" if r["sid"] == exclude_sid else "대기 명세서"
+        out.append((d, n, f"{what}({r['issue_date'][5:].replace('-', '/')}) '{r['item_name']}'"))
+    return out
+
+
+def dup_of(name, issued):
+    """이 품목 이름과 겹치는 발행 품목 설명(없으면 None). 날짜가 같고 이름이 비슷해야 한다."""
+    d, n = _split_name(name)
+    if not d:
+        return None
+    for d2, n2, label in issued:
+        if d2 == d and _similar(n, n2):
+            return label
+    return None
+
+
+def dup_flag(label):
+    return f"{DUP_MARK}: {label} — 같은 것이면 이 줄을 지우세요"
+
+
+def check_dups(db, sid):
+    """대기 명세서 줄을 이미 발행한 것과 견줘 겹침 의심 표시를 붙인다. 새로 표시한 줄 수."""
+    st = db.execute("SELECT * FROM statements WHERE id = ?", (sid,)).fetchone()
+    if st is None or st["status"] != "대기":
+        return 0
+    n = 0
+    lines = db.execute("SELECT * FROM statement_lines WHERE statement_id = ?", (sid,)).fetchall()
+    issued = issued_items(db, st["client_id"], st["period_start"][:7], exclude_sid=sid)
+    for l in lines:
+        if not l["work_log_id"] and not l["ship_key"]:
+            continue  # 직접 넣은 줄은 검사 대상이 아님
+        if DUP_MARK in (l["flag"] or ""):
+            continue
+        label = dup_of(l["item_name"], issued)
+        if label:
+            db.execute("UPDATE statement_lines SET flag = ? WHERE id = ?",
+                       ((dup_flag(label) + " / " + (l["flag"] or "")).rstrip(" /"), l["id"]))
+            n += 1
+    db.commit()
+    return n
+
+
+def line_kind(line):
+    """줄 종류 (걸러 지우기용): 택배비 / 인쇄 / 재단 / 그 밖은 단위 이름."""
+    name, unit = line["item_name"] or "", (line["unit"] or "").strip()
+    if DUP_MARK in (line["flag"] or ""):
+        return "겹침 의심"
+    if (line["ship_key"] if "ship_key" in line.keys() else "") or name.endswith("택배비"):
+        return "택배비"
+    if "재단" in name:
+        return "재단"
+    if "인쇄" in name or unit in ("야드", "y", "Y", "yd", "마"):
+        return "인쇄"
+    return unit or "단위 없음"
+
+
+def remove_lines(db, sid, line_ids):
+    """명세서 줄을 지우고, 작업·택배 줄이면 기억해 둬서 명세서 만들기를 다시 눌러도 안 들어가게 한다."""
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    n = 0
+    for lid in line_ids:
+        l = db.execute("SELECT * FROM statement_lines WHERE id = ? AND statement_id = ?", (lid, sid)).fetchone()
+        if l is None:
+            continue
+        db.execute("DELETE FROM statement_lines WHERE id = ?", (lid,))
+        n += 1
+        wid, sk = l["work_log_id"], l["ship_key"] or ""
+        if sk or (wid and not db.execute("SELECT 1 FROM statement_lines WHERE work_log_id = ?", (wid,)).fetchone()):
+            db.execute("INSERT INTO statement_skips (statement_id, work_log_id, ship_key, item_name, unit, qty, at) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?)", (sid, wid if not sk else None, sk or None, l["item_name"],
+                                                        l["unit"], l["qty"], now))
+    db.commit()
+    return n
 
 
 def load(db, sid):

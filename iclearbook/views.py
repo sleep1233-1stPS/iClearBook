@@ -200,8 +200,10 @@ def client_prices(cid):
 
 
 def _save_flags(db, cid):
-    db.execute("UPDATE clients SET mail_excel = ?, long_overdue = ? WHERE id = ?",
-               (1 if request.form.get("mail_excel") else 0, 1 if request.form.get("long_overdue") else 0, cid))
+    vm = request.form.get("vat_mode", "")
+    db.execute("UPDATE clients SET mail_excel = ?, long_overdue = ?, vat_mode = ? WHERE id = ?",
+               (1 if request.form.get("mail_excel") else 0, 1 if request.form.get("long_overdue") else 0,
+                vm if vm in stm.VAT_MODES else "", cid))
 
 
 @bp.route("/clients/<int:cid>/overdue", methods=["POST"])
@@ -465,6 +467,8 @@ def slip_new(cid):
         auto = _auto_memo(init_lines)
         form = {"date": edit["date"], "vat_mode": edit["vat_mode"] or "",
                 "memo": "" if edit["memo"] == auto else edit["memo"]}
+    if not edit and kind == "판매":
+        form["vat_mode"] = client["vat_mode"] or ""  # 거래처 기본 부가세
     return render_template("slip_form.html", client=client, kind=kind, form=form, presets=_slip_presets(db, cid),
                            today_iso=dt.date.today().isoformat(), popup=bool(request.args.get("popup")),
                            dirty=bool(request.args.get("dirty")), init_lines=init_lines, edit=edit)
@@ -1079,6 +1083,8 @@ def statements_generate():
     else:
         flash(f"작업 {r['works']}건" + (f"·택배비 {r['ships']}건" if r.get("ships") else "")
               + f"으로 명세서 줄 {r['lines']}개를 만들었습니다 (새 명세서 {r['statements']}장).")
+    if r.get("dups"):
+        flash(f"이미 발행된 것과 겹칠 수 있는 줄 {r['dups']}개에 ⚠ 표시를 했습니다. 명세서를 열어 '겹침 의심'으로 골라 확인·지워 주세요.", "error")
     if r.get("ship_unknown"):
         flash("택배비를 넣지 못한 거래처(장부 거래처 이름과 다름): " + ", ".join(r["ship_unknown"][:10])
               + " — 거래처 이름을 맞춘 뒤 다시 만들면 들어갑니다.", "error")
@@ -1100,7 +1106,12 @@ def statement_detail(sid):
     db = get_db()
     presets = _presets(db, st["client_id"])
     items = sorted({l["item_name"] for l in lines})
+    kinds = {}
+    for l in lines:
+        kinds.setdefault(stm.line_kind(l), []).append(l["id"])
+    skips = db.execute("SELECT * FROM statement_skips WHERE statement_id = ? ORDER BY id", (sid,)).fetchall()
     return render_template("statement_detail.html", st=st, lines=lines, t=stm.totals(lines, st["vat_mode"] or ""),
+                           kinds=kinds, line_kind=stm.line_kind, skips=skips,
                            presets=presets, items=items, amount=stm.line_amount)
 
 
@@ -1141,6 +1152,12 @@ def statement_save(sid):
         db.execute("UPDATE statements SET issue_date = ?, memo = ?, vat_mode = ? WHERE id = ?",
                    (issue, f.get("memo", ""), vat_mode if vat_mode in stm.VAT_MODES else "", sid))
     op = f.get("op", "")
+    if op == "delmany":  # 종류로 걸러 고른 줄 한꺼번에 지우기
+        n = stm.remove_lines(db, sid, f.getlist("pick", type=int))
+        _renumber(db, sid)
+        db.commit()
+        flash(f"{n}줄을 지웠습니다. 명세서 만들기를 다시 눌러도 이 줄들은 들어가지 않습니다 (아래 '뺀 줄'에서 다시 넣을 수 있음).")
+        return redirect(url_for("main.statement_detail", sid=sid) + "#lines")
     if op:
         _line_op(db, sid, op)
         db.commit()
@@ -1149,6 +1166,58 @@ def statement_save(sid):
     flash("저장했습니다." if not bad else f"저장했습니다. 숫자가 아닌 값이 있는 {bad}줄은 건너뛰었습니다.",
           "error" if bad else "message")
     return redirect(url_for("main.statement_detail", sid=sid))
+
+
+def _renumber(db, sid):
+    for order, (lid,) in enumerate(db.execute(
+            "SELECT id FROM statement_lines WHERE statement_id = ? ORDER BY sort_order, id", (sid,)).fetchall(), start=1):
+        db.execute("UPDATE statement_lines SET sort_order = ? WHERE id = ?", (order, lid))
+
+
+@bp.route("/statements/<int:sid>/skips/restore", methods=["POST"])
+def statement_skips_restore(sid):
+    """뺀 줄 다시 넣기: 기억을 지우고 이 거래처만 명세서 만들기를 다시 한다."""
+    st, _ = _get_statement(sid)
+    if st is None or not _editable(st):
+        return redirect(url_for("main.statements") if st is None else url_for("main.statement_detail", sid=sid))
+    db = get_db()
+    db.execute("DELETE FROM statement_skips WHERE statement_id = ?", (sid,))
+    r = stm.generate_for_month(db, st["period_start"][:7], only_client=st["client_id"])
+    flash(f"뺀 줄을 다시 넣었습니다 ({r['lines']}줄).")
+    return redirect(url_for("main.statement_detail", sid=sid) + "#lines")
+
+
+@bp.route("/statements/dupcheck", methods=["POST"])
+def statements_dupcheck():
+    """이 달 발행 대기 명세서 전부를 이미 발행한 것(판매박사·확정·판매 입력)과 견줘 겹침 의심 표시."""
+    db = get_db()
+    month = request.form.get("month", "")
+    start, end = stm.month_range(month)
+    n = sum(stm.check_dups(db, r[0]) for r in db.execute(
+        "SELECT id FROM statements WHERE status = '대기' AND period_start = ? AND period_end = ?", (start, end)).fetchall())
+    flash(f"겹칠 수 있는 줄 {n}개에 ⚠ 표시를 했습니다. 명세서를 열어 '겹침 의심'으로 골라 확인해 주세요." if n
+          else "이미 발행된 것과 겹치는 줄을 찾지 못했습니다.", "error" if n else "message")
+    return redirect(url_for("main.statements", month=month))
+
+
+@bp.route("/statements/cancel", methods=["POST"])
+def statements_cancel():
+    """발행 대기 명세서를 골라서(또는 그 달 전부) 지운다. 확정된 명세서는 건드리지 않는다."""
+    db = get_db()
+    month = request.form.get("month", "")
+    if request.form.get("all") == "1":
+        start, end = stm.month_range(month)
+        ids = [r[0] for r in db.execute("SELECT id FROM statements WHERE status = '대기' AND period_start = ? "
+                                        "AND period_end = ?", (start, end))]
+    else:
+        ids = request.form.getlist("sid", type=int)
+    n = 0
+    for sid in ids:
+        n += db.execute("DELETE FROM statements WHERE id = ? AND status = '대기'", (sid,)).rowcount
+    db.commit()
+    flash(f"발행 대기 명세서 {n}장을 취소했습니다. 들어 있던 작업·택배비는 다시 명세서 만들기에 쓸 수 있습니다."
+          if n else "취소할 명세서를 골라 주세요.", "message" if n else "error")
+    return redirect(url_for("main.statements", month=month))
 
 
 def _line_op(db, sid, op):
@@ -1171,7 +1240,7 @@ def _line_op(db, sid, op):
         ).lastrowid
         ids.insert(pos + 1, new_id)
     elif action == "delete":
-        db.execute("DELETE FROM statement_lines WHERE id = ? AND statement_id = ?", (ids.pop(pos), sid))
+        stm.remove_lines(db, sid, [ids.pop(pos)])  # 명세서 만들기를 다시 눌러도 되살아나지 않게 기억
     for order, lid in enumerate(ids, start=1):
         db.execute("UPDATE statement_lines SET sort_order = ? WHERE id = ?", (order, lid))
 

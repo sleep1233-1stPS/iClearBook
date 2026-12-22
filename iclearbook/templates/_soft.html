@@ -1,0 +1,23 @@
+{# 버튼을 눌러도 화면을 새로 열지 않고 <main> 만 바꿔 끼운다 (사용자 '기본사양' 2026-12-22).
+   window.icbSoft(form, {이름: 값}) — 다른 화면으로 가는 응답이면 그냥 그 화면을 연다. 안 되면 예전처럼 제출. #}
+<script>
+window.icbSoft = async function (form, extra) {
+  const y = window.scrollY, fd = new FormData(form);
+  Object.keys(extra || {}).forEach(k => fd.append(k, extra[k]));
+  try {
+    const res = await fetch(form.action, { method: 'POST', body: fd, credentials: 'same-origin' });
+    if (!res.ok) throw new Error(res.status);
+    const to = new URL(res.url);
+    if (to.pathname !== location.pathname) { window.icbLeaving = true; location.href = res.url; return; }
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    const now = document.querySelector('main'), next = doc.querySelector('main');
+    if (!now || !next) throw new Error('no main');
+    now.innerHTML = next.innerHTML;
+    now.querySelectorAll('script').forEach(old => { const s = document.createElement('script'); s.textContent = old.textContent; old.replaceWith(s); });
+    history.replaceState(null, '', to.pathname + to.search + location.hash);
+    window.scrollTo(0, y);
+    if (window.icbSelSearch) window.icbSelSearch(now);
+    if (window.icbUnsavedPaint) window.icbUnsavedPaint();
+  } catch (e) { window.icbLeaving = true; HTMLFormElement.prototype.submit.call(form); }
+};
+</script>
