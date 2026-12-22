@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}작업 목록{% endblock %}
+{% block main_attr %} class="full"{% endblock %}
 {% block content %}
 {% if client_id %}{% set client = (clients | selectattr('id', 'equalto', client_id) | first) %}{% endif %}
 {% if client %}{% set tab = 'works' %}{% include "_client_tabs.html" %}{% endif %}
@@ -31,7 +32,7 @@
   <tr class="{{ 'service' if w.ledger_status == '서비스' }}">
     <td class="muted" title="{{ '작업일지 프로그램에서 입력' if w.source_file == '프로그램' else w.source_file }}">{{ w.source_no }}{% if w.source_file == '프로그램' %}<span class="src-dot" title="작업일지 프로그램에서 입력">●</span>{% endif %}</td>
     <td>{{ w.work_date or '' }}</td>
-    <td>{% if w.client_id %}<a href="{{ url_for('main.client_detail', cid=w.client_id) }}">{{ w.client_name }}</a>{% endif %}</td>
+    <td>{% if w.client_id %}<a href="{{ url_for('main.client_detail', cid=w.client_id) }}">{{ w.client_name }}</a>{% elif w.client_name %}<span class="muted" title="장부 거래처와 아직 연결되지 않은 이름 (작업일지 설정 › 거래처 연결)">{{ w.client_name }} ⚠</span>{% endif %}</td>
     <td>{{ w.ledger_name }}</td>
     <td>{{ w.order_qty }}</td>
     <td class="num">{{ '-' if w.work_qty == 0 else w.work_qty | qty }}</td>
