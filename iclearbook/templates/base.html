@@ -119,7 +119,7 @@
   </ul>
 </aside>
 {% endblock %}
-<main>
+<main{% block main_attr %}{% endblock %}>
   {% if wl_blocked %}<div class="flash error">❗ 서버 작업일지에서 명세서에 들어간 작업 {{ wl_blocked }}건이 바뀌었어요.
     <a href="{{ url_for('wl.folder', compare=1) }}">확인하기</a></div>{% endif %}
   {% with messages = get_flashed_messages(with_categories=true) %}

@@ -89,8 +89,8 @@
   // Ctrl+휠 = 표만 확대·축소 (엑셀처럼, 도구줄과 화면 틀은 그대로). Ctrl+0 = 100%
   let zoom = Math.min(2, Math.max(0.5, +localStorage.getItem('sheet-zoom') || 1));
   const zoomLabel = document.getElementById('sheet-zoom');
-  function setZoom(z, keepAt) {
-    z = Math.round(Math.min(2, Math.max(0.5, z)) * 10) / 10;
+  function setZoom(z, keepAt, fine) {
+    z = Math.min(2, Math.max(0.5, z)); z = fine ? Math.floor(z * 100) / 100 : Math.round(z * 10) / 10;
     const old = zoom, sx = wrap.scrollLeft, sy = wrap.scrollTop;
     zoom = z; localStorage.setItem('sheet-zoom', z);
     table.style.setProperty('--z', z);
@@ -100,17 +100,33 @@
     if (keepAt) { wrap.scrollLeft = sx * z / old; wrap.scrollTop = sy * z / old; }
   }
   setZoom(zoom);
+  // 폭 맞춤(사용자 요청 2026-12-22): 창 폭에 맞춰 표 크기를 저절로 (Ctrl+휠·100% 로 바꾸면 꺼짐). PC마다 기억
+  const fitBox = document.getElementById('sheet-fitw');
+  let fitW = localStorage.getItem('sheet-fitw') === '1';
+  function fitWidth() {
+    if (!fitW) return;
+    const natural = 40 + COLS.reduce((s, c) => s + c.w, 0);
+    setZoom(Math.min(1.5, (wrap.clientWidth - 2) / natural), false, true);
+    applyFreeze();
+  }
+  function setFitW(on) {
+    fitW = on; localStorage.setItem('sheet-fitw', on ? '1' : '0');
+    if (fitBox) fitBox.checked = on;
+    if (on) fitWidth();
+  }
+  if (fitBox) { fitBox.checked = fitW; fitBox.addEventListener('change', () => { setFitW(fitBox.checked); if (!fitBox.checked) { setZoom(1); applyFreeze(); } }); }
   window.addEventListener('wheel', e => {
     if (!e.ctrlKey) return;
     e.preventDefault();
+    if (fitW) setFitW(false);
     setZoom(zoom + (e.deltaY < 0 ? 0.1 : -0.1), true);
     applyFreeze(); ddClose();
   }, { passive: false });
   window.addEventListener('keydown', e => {
     if (!e.ctrlKey || e.altKey) return;
-    if (e.key === '0') { e.preventDefault(); setZoom(1, true); applyFreeze(); }
+    if (e.key === '0') { e.preventDefault(); setFitW(false); setZoom(1, true); applyFreeze(); }
   });
-  if (zoomLabel) zoomLabel.addEventListener('click', () => { setZoom(1, true); applyFreeze(); });
+  if (zoomLabel) zoomLabel.addEventListener('click', () => { setFitW(false); setZoom(1, true); applyFreeze(); });
   function stickTops() {  // 머리글 세 줄을 겹치지 않게 위에 붙인다
     const h0 = head.rows[0].getBoundingClientRect().height, h1 = head.rows[1].getBoundingClientRect().height;
     [...head.rows[1].cells].forEach(th => { th.style.top = h0 + 'px'; });
@@ -1198,7 +1214,7 @@
   function startColResize(e, ci) {
     e.preventDefault(); e.stopPropagation();
     const x0 = e.clientX, w0 = COLS[ci].w;
-    const move = ev => { COLS[ci].w = Math.max(30, Math.min(800, Math.round(w0 + (ev.clientX - x0) / zoom))); setZoom(zoom); };
+    const move = ev => { COLS[ci].w = Math.max(30, Math.min(800, Math.round(w0 + (ev.clientX - x0) / zoom))); setZoom(zoom, false, true); };
     const up = () => {
       document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
       LAYOUT.w = LAYOUT.w || {}; LAYOUT.w[COLS[ci].f] = COLS[ci].w; saveLayout(); applyFreeze();
@@ -1267,7 +1283,8 @@
     freezeStyle.textContent = css;
   }
   applyFreeze();
-  window.addEventListener('resize', () => { applyFreeze(); fit(); blankTail(); });
+  window.addEventListener('resize', () => { applyFreeze(); fit(); fitWidth(); blankTail(); });
+  fitWidth();
   clientOptions();
   // 처음: 첫 빈 줄의 일자 칸
   const firstBlank = rows.findIndex(r => !r.id && isBlank(r));

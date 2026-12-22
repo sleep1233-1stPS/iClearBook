@@ -714,3 +714,4 @@ body.sheet-body.ms-body .sheet-hint { white-space: normal; }
 .grid.works.fit td { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; vertical-align: top; }
 .grid.works.fit td:nth-child(1), .grid.works.fit td:nth-child(2), .grid.works.fit td.num, .grid.works.fit td:nth-child(7), .grid.works.fit td:last-child { white-space: nowrap; }
 .layout.noside { grid-template-columns: 1fr; }
+main.full { max-width: none; padding-bottom: 8px; }

@@ -12,6 +12,7 @@
     <input type="search" id="f-q" placeholder="찾기 (작업명·원단 등)" size="16">
     <span id="sheet-status" class="muted small"></span>
     <span id="sheet-zoom" class="muted small sheet-zoom" title="표 크기: Ctrl+휠로 확대·축소, 누르거나 Ctrl+0 이면 100%">100%</span>
+    <label class="small muted" title="켜면 창 폭에 맞춰 표 크기가 저절로 바뀝니다 (아주 좁으면 50%까지 줄고 나머지는 옆으로 넘김)"><input type="checkbox" id="sheet-fitw"> 폭 맞춤</label>
     <label class="small muted" title="Enter 를 누른 뒤 옮겨 갈 칸 (엑셀 옵션과 같음)">Enter 후 <select id="enter-dir"><option value="down">아래로</option><option value="right">오른쪽으로</option></select></label>
     <button type="button" class="btn danger" id="del-rows" tabindex="-1" title="고른 줄 지우기 (Ctrl+-). 저장 전에는 Ctrl+Z 로 되돌릴 수 있음">줄 지우기</button>
     <a class="btn" href="{{ url_for('work.excel', month=month) }}">엑셀 내려받기</a>
