@@ -89,6 +89,8 @@ def _to_text(value):
 def _to_number(value):
     if value in (None, ""):
         return None
+    if isinstance(value, str) and value.strip() in ("-", "–", "—"):  # 수량을 다른 줄에 합쳐 적은 줄 → 0 (명세서 중복 방지)
+        return 0.0
     try:
         return float(value)
     except (TypeError, ValueError):

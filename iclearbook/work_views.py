@@ -141,7 +141,7 @@ def _form_values():
     for k in ("work_date", "print_done", "press_done"):
         v[k] = v[k] or None
     try:
-        v["work_qty"] = float(v["work_qty"].replace(",", "")) if v["work_qty"] else None
+        v["work_qty"] = wlg.parse_qty(v["work_qty"])
     except ValueError:
         v["work_qty"] = None
     v["client_name"] = wlg.clean(v["client_name"])
@@ -280,7 +280,7 @@ SHEET_FIELDS = wlg.WORK_FIELDS + ["sample"]
 def _sheet_row(r, locked):
     d = {f: ("" if r[f] is None else r[f]) for f in wlg.WORK_FIELDS}
     if r["work_qty"] is not None:
-        d["work_qty"] = f"{r['work_qty']:g}"
+        d["work_qty"] = "-" if r["work_qty"] == 0 else f"{r['work_qty']:g}"
     d.update(id=r["id"], source_no=r["source_no"], ledger_name=r["ledger_name"] or "", updated_at=r["updated_at"] or "",
              sample="샘플" if r["sample"] else "", locked=bool(locked), meta=_load_meta(r["sheet_meta"]))
     return d

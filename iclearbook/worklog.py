@@ -301,11 +301,16 @@ def parse_date(text, base=None):
     return None
 
 
+QTY_DASH = ("-", "–", "—", "_")
+
+
 def parse_qty(text):
     """작업량: '41.6', '1,200', '41.6+10'(엑셀 수식처럼 더하기) → 숫자. 빈 칸은 None, 못 읽으면 ValueError."""
     t = clean(text).replace(",", "").lstrip("=")
     if not t:
         return None
+    if t in QTY_DASH:  # '-' = 수량은 다른 줄에 합쳐 적음 → 0 으로 저장(명세서에 안 들어가고, 발주량으로 추정도 안 함), 화면엔 '-'
+        return 0.0
     if not re.fullmatch(r"[\d.+\-*/() ]+", t):
         raise ValueError(t)
     import ast

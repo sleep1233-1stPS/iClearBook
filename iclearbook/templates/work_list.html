@@ -41,7 +41,7 @@
     <td class="wrap"><a href="{{ url_for('work.form', wid=w.id) }}">{{ w.job_name or '(작업명 없음)' }}</a>
       {% if w.sample or w.ledger_status == '서비스' %}<span class="badge warn-badge">샘플·테스트</span>{% endif %}</td>
     <td class="wrap">{{ w.order_qty }}</td>
-    <td class="num">{% if w.work_qty is not none %}{{ w.work_qty | qty }} {{ w.unit }}{% endif %}</td>
+    <td class="num">{% if w.work_qty == 0 %}-{% elif w.work_qty is not none %}{{ w.work_qty | qty }} {{ w.unit }}{% endif %}</td>
     <td class="wrap">{{ [w.equipment, w.machine, w.profile] | select | join(' · ') }}</td>
     <td>{{ w.material }}</td>
     <td class="wrap">{{ w.fabric }}</td>

@@ -34,7 +34,7 @@
     <td>{% if w.client_id %}<a href="{{ url_for('main.client_detail', cid=w.client_id) }}">{{ w.client_name }}</a>{% endif %}</td>
     <td>{{ w.ledger_name }}</td>
     <td>{{ w.order_qty }}</td>
-    <td class="num">{{ w.work_qty | qty }}</td>
+    <td class="num">{{ '-' if w.work_qty == 0 else w.work_qty | qty }}</td>
     <td>{{ w.unit }}</td>
     <td>{{ w.equipment }}</td>
     <td>{{ w.fabric }}</td>

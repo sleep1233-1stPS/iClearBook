@@ -407,3 +407,13 @@ def test_alive_and_server_quit(tmp_path, client):
     assert "서버 끄기" in c.get("/works/setup/help").get_data(as_text=True)
     assert "껐습니다" in c.post("/works/setup/quit").get_data(as_text=True)
     assert client.post("/works/setup/quit").status_code == 404
+
+
+def test_dash_work_qty_is_zero_and_not_billed():
+    """작업량 '-' = 수량을 다른 줄에 합쳐 적은 줄 → 0 으로 저장, 명세서 줄도 발주량 추정도 안 만든다."""
+    from iclearbook import statements, worklog
+    assert worklog.parse_qty("-") == 0.0 and worklog.parse_qty(" — ") == 0.0
+    w = {"work_qty": 0.0, "unit": "장", "ledger_name": "12/3-티", "order_qty": "긴바지 3장"}
+    presets = [{"id": 1, "name": "긴바지", "unit": "장", "unit_price": 500, "category": "인쇄"}]
+    assert statements.guess_lines(w, presets) == []
+    assert statements.guess_lines(dict(w, work_qty=None), presets)[0]["qty"] == 3  # 빈 칸이면 발주량으로 추정함 (비교)

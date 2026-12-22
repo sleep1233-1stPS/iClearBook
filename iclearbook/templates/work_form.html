@@ -35,7 +35,7 @@
         {% for n in employees %}<option {{ 'selected' if n == w.print_writer }}>{{ n }}</option>{% endfor %}
         {% if w.print_writer and w.print_writer not in employees %}<option selected>{{ w.print_writer }}</option>{% endif %}
       </select></label>
-      <label>작업량 <span class="qty-unit"><input name="work_qty" value="{{ w.work_qty | qty if w.work_qty not in (none, '') else '' }}" inputmode="decimal" placeholder="예: 41.6">
+      <label>작업량 <span class="qty-unit"><input name="work_qty" value="{{ '-' if w.work_qty == 0 and w.work_qty is not none and w.work_qty != '' else (w.work_qty | qty if w.work_qty not in (none, '') else '') }}" inputmode="decimal" placeholder="예: 41.6">
         <select name="unit">{% for u in opts.unit %}<option {{ 'selected' if u == w.unit }}>{{ u }}</option>{% endfor %}
           {% if w.unit and w.unit not in opts.unit %}<option selected>{{ w.unit }}</option>{% endif %}</select></span></label>
       <label>장비 <select name="equipment" id="equipment" data-value="{{ w.equipment or '' }}"></select></label>

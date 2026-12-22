@@ -101,7 +101,7 @@ def guess_lines(work, presets):
                 "flag": f"수량 추정: 발주량 '{order}'에서 읽음"
                 + ("" if preset else f" / 단가 없음: '{name}' 프리셋이 없습니다"),
             })
-    if not lines:
+    if not lines and work["work_qty"] != 0:  # 작업량 '-'(0) = 다른 줄에 합쳐 적음 → 빈 줄도 안 만든다
         lines.append({
             "item_name": item, "spec": "", "unit": work["unit"] or "", "qty": 0, "unit_price": 0,
             "preset_id": None, "flag": "작업량이 없어 수량·단가를 직접 넣어야 합니다",
