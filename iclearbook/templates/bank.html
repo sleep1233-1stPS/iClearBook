@@ -32,7 +32,7 @@
     <td class="num">{{ t.balance | won if t.balance is not none }}</td>
     <td>{% if t.deposit %}
       <form method="post" action="{{ url_for('main.bank_match', tid=t.id) }}" class="match-form">
-        <select name="client" onchange="this.form.submit()">
+        <select name="client" onchange="this.form.submit()" data-search>
           <option value="">(미연결)</option>
           <option value="ignore" {{ 'selected' if t.match_type == 'ignore' }}>매출 입금 아님</option>
           {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == t.client_id }}>{{ c.name }}</option>{% endfor %}

@@ -1,0 +1,31 @@
+{# 거래처처럼 긴 목록 고르기에 찾기 칸: 이름 일부나 초성(ㄱㄴ)으로 줄이고 첫 번째를 골라 둔다 (사용자 요청 2026-12-22).
+   <select data-search> 에 붙는다. 값이 빈 것·'__new__'(새로 등록) 같은 맨 앞 항목은 늘 보인다. #}
+<script>
+(function () {
+  var CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  function cho(t) { var o = ''; for (var i = 0; i < t.length; i++) { var k = t.charCodeAt(i) - 0xAC00; o += (k >= 0 && k < 11172) ? CHO[Math.floor(k / 588)] : t[i]; } return o; }
+  function norm(t) { return String(t || '').toLowerCase().replace(/\s+/g, ''); }
+  function keep(o) { return !o.value || o.value.indexOf('__') === 0; }
+  document.querySelectorAll('select[data-search]').forEach(function (sel) {
+    var box = document.createElement('input');
+    box.type = 'search'; box.className = 'sel-search'; box.placeholder = '찾기 (초성 가능)'; box.autocomplete = 'off';
+    box.title = '이름 일부나 초성(예: ㄱㄴㅅㅅ)을 넣으면 목록이 줄고 첫 번째가 골라집니다. Enter = 고르기';
+    sel.parentNode.insertBefore(box, sel);
+    var opts = [].slice.call(sel.options).map(function (o) { var n = norm(o.text); return { o: o, n: n, c: cho(n) }; });
+    function apply() {
+      var q = norm(box.value), jamo = /^[ㄱ-ㅎ]+$/.test(q), first = null;
+      opts.forEach(function (x) {
+        var hit = !q || keep(x.o) || x.n.indexOf(q) >= 0 || (jamo && x.c.indexOf(q) >= 0);
+        x.o.hidden = !hit;
+        if (hit && q && !keep(x.o) && !first) first = x.o;
+      });
+      if (first) sel.value = first.value;
+      box.classList.toggle('none', !!q && !first);
+    }
+    box.addEventListener('input', apply);
+    box.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); apply(); sel.dispatchEvent(new Event('change', { bubbles: true })); sel.focus(); }
+    });
+  });
+})();
+</script>

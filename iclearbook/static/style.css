@@ -727,3 +727,5 @@ main.full { max-width: none; padding-bottom: 8px; }
 .list-wrap .grid { border: 0; }
 .list-wrap .grid tr:first-child th { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 0 #97a6b8; }
 .list-note { margin: 6px 0 0; }
+.sel-search { width: 96px; margin-right: 4px; font-size: 12px; padding: 3px 6px; }
+.sel-search.none { border-color: #d97706; background: #fff7ed; }
