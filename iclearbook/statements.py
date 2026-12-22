@@ -342,6 +342,38 @@ def line_kind(line):
     return unit or "단위 없음"
 
 
+KIND_ORDER = {"인쇄": 0, "재단": 2, "택배비": 8, "겹침 의심": 9}
+
+
+def sort_lines(db, sid, how):
+    """명세서 줄 순서 정렬(저장됨 → 인쇄·PDF·메일도 같은 순서). how = date / kind / name.
+    품명 앞 'M/D' 는 날짜로 비교(12/9 < 12/10, 12월 명세서의 1/5 는 다음 해). 날짜 없는 줄은 맨 뒤. 같으면 지금 순서 유지."""
+    st = db.execute("SELECT period_start FROM statements WHERE id = ?", (sid,)).fetchone()
+    pm = int(st["period_start"][5:7]) if st else 1
+    rows = db.execute("SELECT * FROM statement_lines WHERE statement_id = ? ORDER BY sort_order, id", (sid,)).fetchall()
+
+    def date_key(l):
+        d, _ = _split_name(l["item_name"])
+        if not d:
+            return (1, 0, 0)
+        m, day = (int(x) for x in d.split("/"))
+        return (0, 1 if m < pm - 6 else (-1 if m > pm + 6 else 0), m * 100 + day)
+
+    def kind_key(l):
+        k = line_kind(l)
+        return KIND_ORDER.get(k, 5)
+
+    keys = {
+        "date": lambda il: (date_key(il[1]), il[0]),
+        "kind": lambda il: (kind_key(il[1]), line_kind(il[1]), date_key(il[1]), il[0]),
+        "name": lambda il: (_split_name(il[1]["item_name"])[1], date_key(il[1]), il[0]),
+    }
+    if how not in keys:
+        return
+    for order, (_, l) in enumerate(sorted(enumerate(rows), key=keys[how]), start=1):
+        db.execute("UPDATE statement_lines SET sort_order = ? WHERE id = ?", (order, l["id"]))
+
+
 def remove_lines(db, sid, line_ids):
     """명세서 줄을 지우고, 작업·택배 줄이면 기억해 둬서 명세서 만들기를 다시 눌러도 안 들어가게 한다."""
     now = dt.datetime.now().isoformat(timespec="seconds")

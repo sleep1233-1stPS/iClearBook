@@ -290,3 +290,26 @@ def test_duplicate_with_issued_sale_is_flagged(client, app, tmp_path):
     with app.app_context():
         f = get_db().execute("SELECT flag FROM statement_lines WHERE item_name = '11/9-바람막이'").fetchone()[0]
     assert f.count(stm.DUP_MARK) == 1
+
+
+def test_sort_lines_by_date_kind_name(client, app, tmp_path):
+    _setup(client, tmp_path)
+    client.post("/statements/generate", data={"month": "2026-11"})
+    with app.app_context():
+        db = get_db()
+        for i, (name, unit) in enumerate([("11/10-나", "야드"), ("메모 줄", ""), ("11/9-다", "벌"), ("11/2-가택배비", "건")]):
+            db.execute("INSERT INTO statement_lines (statement_id, item_name, unit, qty, unit_price, sort_order) "
+                       "VALUES (1, ?, ?, 1, 1, ?)", (name, unit, 100 - i))
+        db.execute("DELETE FROM statement_lines WHERE statement_id = 1 AND work_log_id IS NOT NULL")
+        db.commit()
+
+    def names():
+        with app.app_context():
+            return [r[0] for r in get_db().execute(
+                "SELECT item_name FROM statement_lines WHERE statement_id = 1 ORDER BY sort_order, id")]
+    client.post("/statements/1/save", data={"issue_date": "2026-11-30", "op": "sort:date"})
+    assert names() == ["11/2-가택배비", "11/9-다", "11/10-나", "메모 줄"]
+    client.post("/statements/1/save", data={"issue_date": "2026-11-30", "op": "sort:kind"})
+    assert names() == ["11/10-나", "메모 줄", "11/9-다", "11/2-가택배비"]
+    client.post("/statements/1/save", data={"issue_date": "2026-11-30", "op": "sort:name"})
+    assert names() == ["11/2-가택배비", "11/10-나", "11/9-다", "메모 줄"]

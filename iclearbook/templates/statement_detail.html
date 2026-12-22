@@ -27,6 +27,10 @@
   {% for k, ids in kinds.items() %}<button type="button" class="btn small kind-pick" data-kind="{{ k }}">{{ k }} <span class="muted">{{ ids|length }}줄</span></button>{% endfor %}
   <button type="button" class="btn small" id="pick-none">고른 것 풀기</button>
   <button type="button" class="btn small danger" id="pick-del" disabled tabindex="-1">고른 줄 지우기</button>
+  <span class="sep"></span><b>줄 정렬</b>
+  <button form="save" name="op" value="sort:date" class="btn small" title="품명 앞 날짜(12/9-…) 순서. 날짜 없는 줄은 맨 뒤">날짜순</button>
+  <button form="save" name="op" value="sort:kind" class="btn small" title="인쇄 → 장·벌 등 → 재단 → 택배비, 같은 종류 안에서는 날짜순">종류별</button>
+  <button form="save" name="op" value="sort:name" class="btn small" title="날짜를 뺀 품명 가나다순">품명순</button>
   <span class="muted small">종류 버튼을 누르면 그 종류 줄이 모두 체크됩니다. 지운 줄은 명세서 만들기를 다시 눌러도 들어오지 않습니다.</span>
 </div>
 {% endif %}

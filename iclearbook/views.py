@@ -1158,6 +1158,10 @@ def statement_save(sid):
         db.commit()
         flash(f"{n}줄을 지웠습니다. 명세서 만들기를 다시 눌러도 이 줄들은 들어가지 않습니다 (아래 '뺀 줄'에서 다시 넣을 수 있음).")
         return redirect(url_for("main.statement_detail", sid=sid) + "#lines")
+    if op.startswith("sort:"):
+        stm.sort_lines(db, sid, op[5:])
+        db.commit()
+        return redirect(url_for("main.statement_detail", sid=sid) + "#lines")
     if op:
         _line_op(db, sid, op)
         db.commit()

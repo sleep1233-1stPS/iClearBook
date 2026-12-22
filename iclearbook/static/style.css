@@ -742,3 +742,4 @@ body.has-unsaved main { padding-bottom: 70px; }
 .bulk-cancel { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 th.chk, td.chk { width: 28px; text-align: center; }
 tr.picked td { background: #fff1f0; }
+.kind-filter .sep { width: 1px; height: 20px; background: #c9d2dc; margin: 0 4px; }
