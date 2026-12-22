@@ -743,3 +743,7 @@ body.has-unsaved main { padding-bottom: 70px; }
 th.chk, td.chk { width: 28px; text-align: center; }
 tr.picked td { background: #fff1f0; }
 .kind-filter .sep { width: 1px; height: 20px; background: #c9d2dc; margin: 0 4px; }
+/* 종류만 보기 중에는 줄 옮기기·끼워넣기 숨김 (보이는 순서와 저장 순서가 달라 헷갈리지 않게) */
+table.lines.focused button[value^="up:"], table.lines.focused button[value^="down:"], table.lines.focused button[value^="insert:"] { display: none; }
+.kind-pick.on { background: #1f4e8c; color: #fff; border-color: #1f4e8c; }
+.kind-pick.on .muted { color: #dfe8f5; }

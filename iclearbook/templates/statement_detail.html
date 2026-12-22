@@ -31,7 +31,7 @@
   <button form="save" name="op" value="sort:date" class="btn small" title="품명 앞 날짜(12/9-…) 순서. 날짜 없는 줄은 맨 뒤">날짜순</button>
   <button form="save" name="op" value="sort:kind" class="btn small" title="인쇄 → 장·벌 등 → 재단 → 택배비, 같은 종류 안에서는 날짜순">종류별</button>
   <button form="save" name="op" value="sort:name" class="btn small" title="날짜를 뺀 품명 가나다순">품명순</button>
-  <span class="muted small">종류 버튼을 누르면 그 종류 줄이 모두 체크됩니다. 지운 줄은 명세서 만들기를 다시 눌러도 들어오지 않습니다.</span>
+  <span class="muted small" id="focus-note">종류 버튼을 누르면 그 종류 줄만 날짜순으로 보이고 모두 체크됩니다(보기만, 저장 순서는 그대로). 다시 누르면 원래대로. 지운 줄은 명세서 만들기를 다시 눌러도 들어오지 않습니다.</span>
 </div>
 {% endif %}
 <table class="grid lines" id="lines">
@@ -80,15 +80,38 @@
   function paint() { const n = picks().filter(c => c.checked).length; del.disabled = !n; del.textContent = '고른 줄 지우기' + (n ? ' (' + n + ')' : '');
     picks().forEach(c => c.closest('tr').classList.toggle('picked', c.checked)); }
   const all = document.getElementById('pick-all');
-  all.addEventListener('change', () => { picks().forEach(c => c.checked = all.checked); paint(); });
+  all.addEventListener('change', () => { picks().forEach(c => c.checked = all.checked && !c.closest('tr').hidden); paint(); });
   picks().forEach(c => c.addEventListener('change', paint));
-  document.querySelectorAll('.kind-pick').forEach(b => b.addEventListener('click', () => {
-    const rows = picks().filter(c => c.closest('tr').dataset.kind === b.dataset.kind);
-    const on = !rows.every(c => c.checked); rows.forEach(c => c.checked = on); paint(); }));
-  document.getElementById('pick-none').addEventListener('click', () => { picks().forEach(c => c.checked = false); paint(); });
+  // 종류만 보기: 그 종류 줄만 날짜순으로 보여 주고(화면에서만), 다시 누르면 원래 순서·전체로
+  const table = document.getElementById('lines'), body = table.tBodies[0];
+  const groups = [...body.querySelectorAll('tr[data-kind]')].map(tr => {
+    const g = [tr]; let n = tr.nextElementSibling; if (n && n.classList.contains('flag-note')) g.push(n); return g; });
+  const tail = [...body.querySelectorAll('tr.total')];
+  const pm = {{ st.period_start[5:7] | int }};
+  function dkey(tr) {
+    const m = /^\s*(\d{1,2})\s*\/\s*(\d{1,2})/.exec(tr.querySelector('input[name=item_name]').value);
+    if (!m) return 99999; const mo = +m[1], d = +m[2];
+    return (mo < pm - 6 ? 2 : mo > pm + 6 ? 0 : 1) * 10000 + mo * 100 + d;
+  }
+  function focusKind(kind, nocheck) {
+    window.__icbFocus = kind || '';
+    const show = kind ? groups.filter(g => g[0].dataset.kind === kind).sort((a, b) => dkey(a[0]) - dkey(b[0])) : groups;
+    groups.forEach(g => g.forEach(r => r.hidden = !!kind && g[0].dataset.kind !== kind));
+    [...show, ...groups.filter(g => !show.includes(g))].forEach(g => g.forEach(r => body.insertBefore(r, tail[0] || null)));
+    table.classList.toggle('focused', !!kind);
+    document.querySelectorAll('.kind-pick').forEach(b => b.classList.toggle('on', b.dataset.kind === kind));
+    picks().forEach(c => c.checked = !nocheck && !!kind && c.closest('tr').dataset.kind === kind);
+    paint();
+  }
+  document.querySelectorAll('.kind-pick').forEach(b => b.addEventListener('click', () =>
+    focusKind(window.__icbFocus === b.dataset.kind ? '' : b.dataset.kind)));
+  document.getElementById('pick-none').addEventListener('click', () => focusKind(''));
+  if (window.__icbFocus && groups.some(g => g[0].dataset.kind === window.__icbFocus)) focusKind(window.__icbFocus, true);  // 지우거나 저장한 뒤에도 보던 종류 그대로 (체크는 풀어 둠)
+  else window.__icbFocus = '';
   del.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); });
   del.addEventListener('click', e => {
     if (!e.detail) return;  // 마우스로만
+    picks().forEach(c => { if (c.closest('tr').hidden) c.checked = false; });  // 가려진 줄은 지우지 않음
     const n = picks().filter(c => c.checked).length;
     if (!n || !confirm('고른 ' + n + '줄을 지울까요? (입력 중인 수정은 함께 저장됩니다)')) return;
     window.icbSoft(document.getElementById('save'), { op: 'delmany' });
