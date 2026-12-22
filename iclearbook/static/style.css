@@ -701,3 +701,7 @@ body.sheet-body.ms-body .sheet-tools { flex-wrap: wrap; justify-content: flex-en
 body.sheet-body.ms-body .sheet-hint { white-space: normal; }
 .sheet.ms td input { min-width: 0; text-overflow: ellipsis; }
 .sheet-menu .mi-pal .sw.txt { width: auto; padding: 0 6px; font-weight: 400; font-size: 12px; }
+/* 엑셀처럼: 고르기만 한 칸은 테두리만 (글자 선택 표시·커서 숨김), 고치는 중(.editing)일 때만 보임 */
+.sheet:not(.editing) td input { caret-color: transparent; }
+.sheet:not(.editing) td input::selection { background: transparent; color: inherit; }
+.sheet:not(.editing) td input::-moz-selection { background: transparent; color: inherit; }

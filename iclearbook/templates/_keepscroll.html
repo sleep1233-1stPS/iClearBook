@@ -1,0 +1,19 @@
+{# 저장·더하기·▲▼ 같은 버튼(POST)을 누른 뒤 같은 화면으로 돌아오면 보던 스크롤 위치 그대로 (사용자 요청 2026-12-22) #}
+<script>
+(function () {
+  var KEY = 'icb-keep-scroll', here = location.pathname + location.search;
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f || (f.method || '').toLowerCase() !== 'post' || f.hasAttribute('data-noscroll')) return;
+    try { sessionStorage.setItem(KEY, JSON.stringify({ from: here, path: location.pathname, y: window.scrollY, t: Date.now() })); } catch (err) {}
+  }, true);
+  var s = null;
+  try { s = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (err) {}
+  // 같은 주소(탭 포함)로 돌아왔거나, 같은 화면의 다른 탭으로 바뀌지 않았을 때만. 1분 넘게 지난 것은 버림
+  if (!s || window.ICB_OWN_SCROLL || Date.now() - s.t > 60000) return;
+  if (s.from !== here && !(s.path === location.pathname && !location.search)) return;
+  var go = function () { window.scrollTo(0, s.y); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+  window.addEventListener('load', go);
+})();
+</script>

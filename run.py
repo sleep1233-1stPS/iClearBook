@@ -66,7 +66,7 @@ def already_running(kind, start, tries=20, timeout=0.5):
     return None
 
 
-SHORTCUT_VERSION = "3"  # 아이콘 모양·바로가기 내용을 바꾸면 올린다 (한 번 더 만들어 덮어씀)
+SHORTCUT_VERSION = "4"  # 아이콘 모양·바로가기 내용을 바꾸면 올린다 (한 번 더 만들어 덮어씀)
 
 
 def _ps_quote(v):

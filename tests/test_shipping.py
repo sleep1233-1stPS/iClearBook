@@ -150,3 +150,20 @@ def test_closewatch_asks_only_when_all_local_windows_closed():
 def test_win_event_route(client):
     assert client.post("/work/win", data="open x").status_code == 204
     assert "sendBeacon" in client.get("/work/sheet").get_data(as_text=True)
+
+
+def test_option_add_and_move_stay_on_tab(client):
+    """기준 목록 더하기·▲▼ 뒤에 보던 탭으로 돌아오고, 화면에 스크롤 유지 스크립트가 있다."""
+    r = client.post("/works/setup/option/add", data={"kind": "unit", "value": "가나단위"})
+    assert r.headers["Location"].endswith("/works/setup/?tab=etc")
+    ref = "http://localhost/works/setup/?tab=etc"
+    r = client.post("/works/setup/option/add", data={"kind": "unit", "value": "다라단위"}, headers={"Referer": ref})
+    assert r.headers["Location"] == ref
+    from iclearbook.db import get_db
+    with client.application.app_context():
+        oid = get_db().execute("SELECT id FROM work_options WHERE value = '다라단위'").fetchone()["id"]
+    r = client.post(f"/works/setup/option/{oid}/move/up", headers={"Referer": ref})
+    assert r.headers["Location"] == ref
+    html = client.get("/works/setup/?tab=etc").get_data(as_text=True)
+    assert "icb-keep-scroll" in html
+    assert "<script>" not in client.get("/work/").get_data(as_text=True).split("</title>")[0]

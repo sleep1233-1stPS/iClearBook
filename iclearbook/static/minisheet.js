@@ -329,6 +329,8 @@
   // ---------- 고르기 (sel: ar,ac = 범위 시작, fr,fc = 범위 끝, cr,cc = 지금 칸) ----------
   const sel = { ar: 0, ac: 0, fr: 0, fc: 0, cr: 0, cc: 0 };
   let editMode = false, focusValue = '', tabStart = null;
+  // 엑셀처럼: 칸을 고르기만 하면 테두리만(글자 선택·커서 안 보임), 두 번 클릭·글자 입력·F2 면 고치기 상태
+  function setEdit(v) { editMode = v; table.classList.toggle('editing', !!v); }
   function range() {
     return { r1: Math.min(sel.ar, sel.fr), r2: Math.max(sel.ar, sel.fr), c1: Math.min(sel.ac, sel.fc), c2: Math.max(sel.ac, sel.fc) };
   }
@@ -360,7 +362,7 @@
     if (ri === rows.length - 1 || ri >= rows.length - 2) { blankTail(); }
     sel.ar = sel.fr = sel.cr = ri; sel.ac = sel.fc = sel.cc = ci; tabStart = null;
     const inp = cellInput(ri, ci);
-    inp.focus({ preventScroll: true }); reveal(ri, ci); inp.select(); editMode = false; focusValue = inp.value;
+    inp.focus({ preventScroll: true }); reveal(ri, ci); inp.select(); setEdit(false); focusValue = inp.value;
     paint();
   }
   function selectAll() { sel.ar = step(-1, 1); sel.ac = 0; sel.fr = step(rows.length, -1); sel.fc = NC() - 1; paint(); }
@@ -372,7 +374,7 @@
     const inp = e.target; if (inp.tagName !== 'INPUT') return;
     const r = rowOf(inp), ri = rows.indexOf(r), ci = +inp.dataset.c;
     const g = range();  // 고른 범위 안이면(오른쪽 클릭 등) 범위는 그대로
-    if (!(ri >= g.r1 && ri <= g.r2 && ci >= g.c1 && ci <= g.c2)) { sel.ar = sel.fr = sel.cr = ri; sel.ac = sel.fc = sel.cc = ci; editMode = false; paint(); }
+    if (!(ri >= g.r1 && ri <= g.r2 && ci >= g.c1 && ci <= g.c2)) { sel.ar = sel.fr = sel.cr = ri; sel.ac = sel.fc = sel.cc = ci; setEdit(false); paint(); }
     focusValue = inp.value;
   });
   // 마우스로 고르기: 끌면 범위, Shift+누르기 늘리기, 줄 번호 = 줄 전체. 표 끝으로 끌면 저절로 스크롤
@@ -431,7 +433,7 @@
     if (ri !== sel.fr || ci !== sel.fc) { sel.fr = ri; sel.fc = ci; paint(); }
   }
   document.addEventListener('mouseup', () => { dragging = false; dragPt = null; });
-  tbody.addEventListener('dblclick', e => { if (e.target.tagName === 'INPUT' && !e.target.readOnly) { editMode = true; showFormula(e.target); } });
+  tbody.addEventListener('dblclick', e => { if (e.target.tagName === 'INPUT' && !e.target.readOnly) { setEdit(true); showFormula(e.target); } });
   tbody.addEventListener('click', e => {
     const inp = e.target;
     if (inp.tagName === 'INPUT' && !editMode && !multi()) inp.select();
@@ -476,7 +478,7 @@
   }
   function ddPick(i) {
     const x = dd.list[i];
-    if (x) { setVal(rows[dd.ri], dd.ci, x.v); rows[dd.ri].inputs[dd.ci].select(); editMode = false; }
+    if (x) { setVal(rows[dd.ri], dd.ci, x.v); rows[dd.ri].inputs[dd.ci].select(); setEdit(false); }
     ddClose();
   }
   ddBox.addEventListener('mousedown', e => { e.preventDefault(); const d = e.target.closest('.dd-item'); if (d) ddPick(+d.dataset.i); });
@@ -486,7 +488,7 @@
   // ---------- 입력 ----------
   tbody.addEventListener('input', e => {
     const inp = e.target, r = rowOf(inp); if (!r) return;
-    editMode = true;
+    setEdit(true);
     setVal(r, +inp.dataset.c, inp.value);
     if (COLS[+inp.dataset.c].list) { if (inp.value.trim()) ddOpen(false); else ddClose(); }
   });
@@ -575,12 +577,12 @@
         go(sel.cr, sel.cc + (shift ? -1 : 1));
         tabStart = start; return;
       }
-      case 'F2': e.preventDefault(); if (!inp.readOnly) { editMode = true; showFormula(inp); } return;
+      case 'F2': e.preventDefault(); if (!inp.readOnly) { setEdit(true); showFormula(inp); } return;
       case 'Escape': {
         e.preventDefault();
         const r = rowOf(inp);
         if (inp.value !== focusValue) setVal(r, +inp.dataset.c, focusValue, true, true);
-        editMode = false; inp.select(); return;
+        setEdit(false); inp.select(); return;
       }
       case 'Delete': case 'Backspace':
         if (multi() || (!editMode && k === 'Delete')) { e.preventDefault(); clearRange(); }

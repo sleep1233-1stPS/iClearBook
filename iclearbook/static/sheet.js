@@ -73,6 +73,8 @@
   fit();
   const C0 = COLS.findIndex(c => c.f === 'work_date');  // 처음·찾기 뒤에 갈 칸 (일자)
   let rowDrag = false, keySeq = 0, sel = { ar: 0, ac: C0, fr: 0, fc: C0, cr: 0, cc: C0 }, editMode = false, focusValue = '', dragging = false, painted = [];
+  // 엑셀처럼: 칸을 고르기만 하면 테두리만(글자 선택·커서 안 보임), 두 번 클릭·글자 입력·F2 면 고치기 상태
+  function setEdit(v) { editMode = v; table.classList.toggle('editing', !!v); }
 
   // ---------- 표 그리기 ----------
   const head = table.tHead;
@@ -387,7 +389,7 @@
     if (!extend) { sel.ar = sel.cr = ri; sel.ac = sel.cc = ci; }
     sel.fr = ri; sel.fc = ci;
     const inp = cellInput(sel.cr, sel.cc);  // Shift 로 넓힐 때도 글자 칸은 '지금 칸'에 둔다
-    editMode = false;
+    setEdit(false);
     inp.focus({ preventScroll: true });
     inp.select();
     reveal(ri, ci, ci !== prevC);
@@ -418,7 +420,7 @@
     if (!r) return;
     const ri = rows.indexOf(r), ci = +inp.dataset.c;
     const g = range();
-    if (!(ri >= g.r1 && ri <= g.r2 && ci >= g.c1 && ci <= g.c2)) { sel.ar = sel.fr = sel.cr = ri; sel.ac = sel.fc = sel.cc = ci; editMode = false; paint(); }
+    if (!(ri >= g.r1 && ri <= g.r2 && ci >= g.c1 && ci <= g.c2)) { sel.ar = sel.fr = sel.cr = ri; sel.ac = sel.fc = sel.cc = ci; setEdit(false); paint(); }
     focusValue = inp.value;
     const c = COLS[ci];
   });
@@ -432,7 +434,7 @@
       if (!e.shiftKey || e.button === 2) { sel.ar = sel.cr = ri; sel.cc = sel.cc || 1; }
       sel.fr = ri; sel.ac = 0; sel.fc = NC - 1; tabStart = null; ddClose();
       if (e.button !== 2) { rowDrag = true; dragging = true; }
-      cellInput(sel.cr, sel.cc).focus({ preventScroll: true }); editMode = false; paint(); return;
+      cellInput(sel.cr, sel.cc).focus({ preventScroll: true }); setEdit(false); paint(); return;
     }
     const inp = e.target.closest('td') && e.target.closest('td').querySelector('input');
     if (!inp) return;
@@ -445,7 +447,7 @@
     if (e.shiftKey) { e.preventDefault(); sel.fr = ri; sel.fc = ci; paint(); return; }
     if (document.activeElement === inp && editMode) return;  // 고치는 중에는 글자 위치 옮기기
     rowDrag = false;
-    sel.ar = sel.fr = sel.cr = ri; sel.ac = sel.fc = sel.cc = ci; editMode = false; dragging = true; tabStart = null; paint();
+    sel.ar = sel.fr = sel.cr = ri; sel.ac = sel.fc = sel.cc = ci; setEdit(false); dragging = true; tabStart = null; paint();
   });
   tbody.addEventListener('mouseover', e => {
     if (!dragging) return;
@@ -467,12 +469,12 @@
     if (th === CORNER) {  // 모서리 = 전체 고르기
       sel.ar = first; sel.fr = last; sel.ac = 0; sel.fc = NC - 1;
       if (!vis(sel.cr)) sel.cr = first;
-      cellInput(sel.cr, sel.cc || 1).focus({ preventScroll: true }); editMode = false; paint(); return;
+      cellInput(sel.cr, sel.cc || 1).focus({ preventScroll: true }); setEdit(false); paint(); return;
     }
     const ci = +th.dataset.c;
     if (e.shiftKey) sel.fc = ci; else { sel.ac = sel.fc = sel.cc = ci; sel.cr = first; }
     sel.ar = first; sel.fr = last;
-    cellInput(sel.cr, sel.cc).focus({ preventScroll: true }); editMode = false; paint();
+    cellInput(sel.cr, sel.cc).focus({ preventScroll: true }); setEdit(false); paint();
   });
   document.addEventListener('mouseup', () => { dragging = false; });
   // 끌어서 고르다가 표 끝(또는 밖)으로 나가면 그쪽으로 저절로 스크롤하며 고르기를 늘린다 (엑셀처럼)
@@ -504,7 +506,7 @@
     if (rowDrag) { if (ri !== sel.fr) { sel.fr = ri; paint(); } return; }
     if (ri !== sel.fr || ci !== sel.fc) { sel.fr = ri; sel.fc = ci; paint(); }
   }
-  tbody.addEventListener('dblclick', e => { if (e.target.tagName === 'INPUT') { editMode = true; showFormula(e.target); } });
+  tbody.addEventListener('dblclick', e => { if (e.target.tagName === 'INPUT') { setEdit(true); showFormula(e.target); } });
   tbody.addEventListener('click', e => {
     const inp = e.target;
     if (inp.tagName === 'INPUT' && !editMode && !multi()) inp.select();
@@ -581,7 +583,7 @@
   tbody.addEventListener('input', e => {
     const inp = e.target, r = rowOf(inp);
     if (!r) return;
-    editMode = true;
+    setEdit(true);
     setVal(r, +inp.dataset.c, inp.value);
     if (COLS[+inp.dataset.c].list) { if (inp.value.trim()) ddOpen(false); else ddClose(); }
   });
@@ -673,12 +675,12 @@
         go(sel.cr, sel.cc + (e.shiftKey ? -1 : 1));
         tabStart = start; return;
       }
-      case 'F2': e.preventDefault(); editMode = true; showFormula(inp); return;
+      case 'F2': e.preventDefault(); setEdit(true); showFormula(inp); return;
       case 'Escape': {
         e.preventDefault();
         const r = rowOf(inp);
         if (inp.value !== focusValue) setVal(r, +inp.dataset.c, focusValue, true, true);
-        editMode = false; inp.select(); return;
+        setEdit(false); inp.select(); return;
       }
       case 'Delete': case 'Backspace':
         if (multi() || (!editMode && k === 'Delete')) { e.preventDefault(); clearRange(); }
@@ -766,13 +768,16 @@
       cellInput(sel.cr, sel.cc).select();
       return;
     }
-    // 예전 엑셀 작업일지에서 '일자'부터 복사한 줄(장부 복사본 '12/3-…' 이 5번째)이면 칸 이름으로 찾아 넣는다
-    const oldExcel = g.c1 === colIdx('work_date') && grid[0].length >= 6 && grid.some(l => /^\d{1,2}\/\d{1,2}-/.test(l[4] || ''));
+    // 예전 엑셀 작업일지에서 복사한 줄: 업체·작업명과 발주량 사이에 장부 복사본('12/3-…')이 끼어 있으면
+    // 그 칸을 빼고 칸 이름으로 찾아 넣는다. 일자부터가 아니어도(작성자·업체·작업명에서 시작해도) 된다.
+    const xs = EXCEL.indexOf(COLS[g.c1] ? COLS[g.c1].f : ''), LEDGER = EXCEL.indexOf(null);
+    const oldExcel = xs >= 0 && xs < LEDGER && grid[0].length > LEDGER - xs &&
+      grid.some(l => /^\s*\d{1,2}\/\d{1,2}\s*-/.test(l[LEDGER - xs] || ''));
     let ri = g.r1, skipped = 0;
     grid.forEach(line => {
       while (rows[ri] && (rows[ri].locked || !vis(ri))) { if (rows[ri].locked) skipped++; ri++; }
       if (!rows[ri]) addRow();
-      if (oldExcel) line.forEach((v, j) => { if (EXCEL[j]) setVal(rows[ri], colIdx(EXCEL[j]), v, true); });
+      if (oldExcel) line.forEach((v, j) => { const f = EXCEL[xs + j]; if (f && colIdx(f) >= 0) setVal(rows[ri], colIdx(f), v, true); });
       else line.forEach((v, j) => { if (g.c1 + j < NC) setVal(rows[ri], g.c1 + j, v, true); });
       ri++;
     });
@@ -780,12 +785,12 @@
     sel.ar = sel.cr = g.r1; sel.ac = g.c1; sel.cc = Math.max(1, g.c1);
     sel.fr = Math.min(ri - 1, rows.length - 1); sel.fc = Math.min(NC - 1, g.c1 + grid[0].length - 1);
     if (oldExcel) sel.fc = NC - 2;
-    tabStart = null; editMode = false;
+    tabStart = null; setEdit(false);
     const ai = cellInput(sel.cr, sel.cc); ai.focus({ preventScroll: true }); ai.select();
     reveal(sel.cr, sel.cc, true);
     paint();
     updateCount();
-    say(`${grid.length}줄 붙여넣었습니다.` + (oldExcel ? ' (예전 엑셀 모양이라 칸을 맞춰 넣음)' : '') + (skipped ? ` (고칠 수 없는 줄 ${skipped}개는 건너뜀)` : '') + ' 확인 후 저장하세요.');
+    say(`${grid.length}줄 붙여넣었습니다.` + (oldExcel ? ' (예전 엑셀 모양이라 장부 입력용 칸은 빼고 맞춰 넣음)' : '') + (skipped ? ` (고칠 수 없는 줄 ${skipped}개는 건너뜀)` : '') + ' 확인 후 저장하세요.');
   }
 
   // ---------- 저장 ----------

@@ -9,7 +9,7 @@ import ipaddress
 import os
 import re
 import socket
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import openpyxl
 from flask import (Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request,
@@ -501,6 +501,15 @@ def lists():
         tab=request.args.get("tab", "fabric"), **_badge_counts(db))
 
 
+def _back_to_lists(tab=None):
+    """기준 목록에서 더하기·빼기·▲▼ 뒤에는 보던 탭으로 돌아간다 (앞 탭으로 튀지 않게)."""
+    ref = request.referrer or ""
+    path = urlsplit(ref).path if ref else ""
+    if path == url_for("wl.lists") and (tab is None or "tab=" + tab in ref or (tab == "fabric" and "tab=" not in ref)):
+        return ref
+    return url_for("wl.lists", tab=tab or "fabric")
+
+
 @admin.route("/option/add", methods=["POST"])
 def option_add():
     db = get_db()
@@ -515,7 +524,8 @@ def option_add():
     db.commit()
     flash(f"{wlg.KINDS.get(kind, kind)} {n}개를 더했습니다." if n else "이미 있는 이름이거나 빈 칸입니다.",
           None if n else "error")
-    return redirect(url_for("wl.lists", tab="fabric" if kind == "fabric" else "machine"))
+    tab = "fabric" if kind == "fabric" else ("etc" if kind in ("unit", "press_machine") else "machine")
+    return redirect(_back_to_lists(tab))
 
 
 @admin.route("/option/<int:oid>/delete", methods=["POST"])
@@ -532,7 +542,7 @@ def option_delete(oid):
                        (r["parent"] + wlg.SEP + r["value"],))
         db.commit()
         flash(f"'{r['value']}' 을(를) 목록에서 뺐습니다. 이미 쓴 작업일지 기록은 그대로입니다.")
-    return redirect(request.referrer or url_for("wl.lists"))
+    return redirect(_back_to_lists())
 
 
 @admin.route("/option/<int:oid>/move/<direction>", methods=["POST"])
@@ -548,7 +558,7 @@ def option_move(oid, direction):
             sibs[i], sibs[j] = sibs[j], sibs[i]
             db.executemany("UPDATE work_options SET sort_order = ? WHERE id = ?", [(n, s) for n, s in enumerate(sibs, 1)])
             db.commit()
-    return redirect(request.referrer or url_for("wl.lists"))
+    return redirect(_back_to_lists())
 
 
 @admin.route("/fabric/save", methods=["POST"])
