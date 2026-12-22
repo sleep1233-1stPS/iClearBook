@@ -367,9 +367,58 @@ def sheet():
         "client_fabrics": wlg.client_fabrics(db),
         "pending": [f["value"] for f in fabrics if f["status"]],
         "who": _who(), "today": _today(), "month": month,
+        "layout": get_layout(db, "sheet"), "align": get_align(db, "sheet"),
+        "layoutUrl": url_for("work.layout_save", kind="sheet"),
     }
     return render_template("work_sheet.html", data=data, month=month, months=sorted(set(months), reverse=True),
                            who=_who())
+
+
+# ---------- 표 모양(열 순서·너비·줄 높이)과 기본 글자 정렬: 모든 PC가 같이 쓴다 (사용자 요청 2026-12-22) ----------
+TABLE_KINDS = ("sheet", "ship", "contacts")
+ALIGN_CHOICES = (("", "기본 (글자 왼쪽·숫자 오른쪽)"), ("left", "왼쪽"), ("center", "가운데"), ("right", "오른쪽"))
+
+
+def _json_setting(db, key):
+    r = db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    try:
+        v = json.loads(r[0]) if r and r[0] else {}
+    except ValueError:
+        v = {}
+    return v if isinstance(v, dict) else {}
+
+
+def get_layout(db, kind):
+    return _json_setting(db, "layout_" + kind)
+
+
+def get_align(db, kind):
+    return {k: v for k, v in _json_setting(db, "align_" + kind).items() if v in ("left", "center", "right")}
+
+
+def _clean_layout(d):
+    out = {}
+    if isinstance(d.get("order"), list):
+        out["order"] = [str(f)[:40] for f in d["order"][:60] if isinstance(f, str)]
+    if isinstance(d.get("w"), dict):
+        out["w"] = {str(k)[:40]: int(v) for k, v in list(d["w"].items())[:60]
+                    if isinstance(v, (int, float)) and 30 <= v <= 800}
+    if isinstance(d.get("rh"), (int, float)) and 18 <= d["rh"] <= 80:
+        out["rh"] = int(d["rh"])
+    return out
+
+
+@bp.route("/layout/<kind>", methods=["POST"])
+def layout_save(kind):
+    """열을 옮기거나 너비·줄 높이를 바꾸면 서버에 적어 두고, 다른 PC도 다음에 열 때 같은 모양으로 연다. 빈 값 = 원래대로."""
+    if kind not in TABLE_KINDS:
+        abort(404)
+    db = get_db()
+    lay = _clean_layout(request.get_json(silent=True) or {})
+    db.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+               ("layout_" + kind, json.dumps(lay, ensure_ascii=False) if lay else ""))
+    db.commit()
+    return jsonify(ok=True)
 
 
 @bp.route("/sheet/save", methods=["POST"])
@@ -823,6 +872,48 @@ def folder_opener():
 def help_page():
     """문제 해결 (직원도 봄). 이 PC에서 열면 서버·관리자 PC 항목도 보인다."""
     return render_template("work_help.html", local=is_local())
+
+
+def _align_cols():
+    from .shipping import CONTACT_COLS, SHIP_COLS
+    from .wlsync import LABELS
+    sheet = [(f, LABELS.get(f, f)) for f in ["folder"] + list(wlg.WORK_FIELDS) + ["sample"] if f != "folder"]
+    return [("sheet", "표로 입력", [("folder", "작업 폴더")] + sheet),
+            ("ship", "택배 이력", [(c[0], c[1]) for c in SHIP_COLS]),
+            ("contacts", "거래처 연락처", [(c[0], c[1]) for c in CONTACT_COLS])]
+
+
+@admin.route("/align", methods=["GET", "POST"])
+def align():
+    """표 기본 글자 정렬: 표 전체(_all)와 칸마다. 오른쪽 클릭으로 칸·줄마다 정한 정렬이 먼저다."""
+    db = get_db()
+    tables = _align_cols()
+    if request.method == "POST":
+        for kind, _, cols in tables:
+            d = {}
+            for f in ["_all"] + [c[0] for c in cols]:
+                v = request.form.get(f"{kind}:{f}", "")
+                if v in ("left", "center", "right"):
+                    d[f] = v
+            db.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
+                       "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                       ("align_" + kind, json.dumps(d) if d else ""))
+        db.commit()
+        flash("표 기본 정렬을 저장했습니다. 직원 PC는 화면을 새로 열면 바뀝니다.")
+        return redirect(url_for("wl.align"))
+    return render_template("wl_align.html", tables=tables, choices=ALIGN_CHOICES,
+                           current={k: get_align(db, k) for k in TABLE_KINDS},
+                           layouts={k: bool(get_layout(db, k)) for k in TABLE_KINDS}, **_badge_counts(db))
+
+
+@admin.route("/align/layout-reset/<kind>", methods=["POST"])
+def layout_reset(kind):
+    if kind in TABLE_KINDS:
+        db = get_db()
+        db.execute("DELETE FROM settings WHERE key = ?", ("layout_" + kind,))
+        db.commit()
+        flash("열 순서·너비를 원래대로 되돌렸습니다.")
+    return redirect(url_for("wl.align"))
 
 
 @admin.route("/help")

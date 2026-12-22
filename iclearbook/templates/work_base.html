@@ -45,5 +45,6 @@
 </main>
 {% include "_winwatch.html" %}
 {% include "_keepscroll.html" %}
+{% if request.endpoint and request.endpoint.startswith("work.") %}{% include "_onewindow.html" %}{% endif %}
 </body>
 </html>

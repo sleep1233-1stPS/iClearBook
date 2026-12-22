@@ -1,0 +1,35 @@
+{% extends wl_layout %}
+{% block title %}표 정렬·모양{% endblock %}
+{% block content %}
+{% set wl_tab = 'align' %}
+{% include "_wl_tabs.html" %}
+<p class="muted">새로 쓰는 칸의 글자를 어디에 맞출지 정합니다. 모든 PC에 똑같이 적용되고, 직원 PC는 화면을 새로 열면 바뀝니다.
+  표에서 오른쪽 클릭 › 정렬로 칸·줄마다 따로 정한 것이 이것보다 먼저입니다.</p>
+<form method="post">
+{% for kind, title, cols in tables %}
+<div class="panel">
+  <h2>{{ title }}</h2>
+  <p><label><b>표 전체</b>
+    <select name="{{ kind }}:_all">{% for v, lb in choices %}<option value="{{ v }}" {{ 'selected' if current[kind].get('_all', '') == v }}>{{ lb }}</option>{% endfor %}</select></label>
+    <span class="muted small">칸마다 정하지 않은 곳은 이 값을 따릅니다.</span></p>
+  <div class="align-grid">
+    {% for f, label in cols %}
+    <label>{{ label }}
+      <select name="{{ kind }}:{{ f }}"><option value="">표 전체 따름</option>
+        {% for v, lb in choices[1:] %}<option value="{{ v }}" {{ 'selected' if current[kind].get(f) == v }}>{{ lb }}</option>{% endfor %}</select></label>
+    {% endfor %}
+  </div>
+</div>
+{% endfor %}
+<p><button class="btn primary">정렬 저장</button></p>
+</form>
+<div class="panel">
+  <h2>열 순서·너비 <span class="muted small">모든 PC 같이 씀</span></h2>
+  <p class="muted small">어느 PC에서든 표의 열을 옮기거나 너비·줄 높이를 바꾸면 그 모양이 저장되고, 다른 PC도 화면을 새로 열면 같은 모양이 됩니다.</p>
+  {% for kind, title, cols in tables %}
+  <form method="post" action="{{ url_for('wl.layout_reset', kind=kind) }}" class="inline">
+    <button type="button" class="btn small" {{ 'disabled' if not layouts[kind] }}
+            onclick="if (confirm('{{ title }} 표의 열 순서·너비를 원래대로 되돌릴까요? (모든 PC)')) this.form.submit()">{{ title }} 원래대로</button></form>
+  {% endfor %}
+</div>
+{% endblock %}

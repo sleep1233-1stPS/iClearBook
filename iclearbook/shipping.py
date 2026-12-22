@@ -16,7 +16,7 @@ import openpyxl
 from flask import flash, jsonify, redirect, render_template, request, send_file, url_for
 
 from .db import get_db
-from .work_views import _ALIGN, _COLOR, _FX, _load_meta, bp
+from .work_views import _ALIGN, _COLOR, _FX, _load_meta, bp, get_align, get_layout
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS wl_contacts (
@@ -223,7 +223,8 @@ def _page(kind):
     return render_template("work_ship.html", kind=kind, month=month, months=months,
                            cols=[{"f": f, "label": lb, "type": t, "w": w} for f, lb, t, w in cols],
                            rows=_rows(db, kind, month), lists=lists, contacts=contact_map(db),
-                           today=dt.date.today().isoformat(), readonly=readonly(db))
+                           today=dt.date.today().isoformat(), readonly=readonly(db),
+                           layout=get_layout(db, kind), align=get_align(db, kind))
 
 
 @bp.route("/contacts")

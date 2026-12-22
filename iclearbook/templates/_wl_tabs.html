@@ -10,6 +10,7 @@
   <a href="{{ url_for('wl.lists', tab='fabric') }}" class="{{ 'on' if wl_tab == 'fabric' }}">원단 목록·정리{% if pending_n %} <span class="badge warn-badge">{{ pending_n }}</span>{% endif %}</a>
   <a href="{{ url_for('wl.lists', tab='machine') }}" class="{{ 'on' if wl_tab == 'machine' }}">장비·호기·프로파일·원자재</a>
   <a href="{{ url_for('wl.lists', tab='etc') }}" class="{{ 'on' if wl_tab == 'etc' }}">단위·프레스 호기</a>
+  <a href="{{ url_for('wl.align') }}" class="{{ 'on' if wl_tab == 'align' }}">표 정렬·모양</a>
   <a href="{{ url_for('wl.lists', tab='client') }}" class="{{ 'on' if wl_tab == 'client' }}">거래처 연결{% if client_n %} <span class="badge warn-badge">{{ client_n }}</span>{% endif %}</a>
   {% if wl_only %}<a href="{{ url_for('wl.excel') }}" class="{{ 'on' if wl_tab == 'excel' }}">엑셀 불러오기</a>{% endif %}
   {% if wl_only %}<a href="{{ url_for('wl.names') }}" class="{{ 'on' if wl_tab == 'names' }}">직원·거래처 이름</a>{% endif %}

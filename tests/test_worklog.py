@@ -426,3 +426,22 @@ def test_window_icon_by_pc(client, app):
     assert "icons/staff.png" in client.get("/work/", environ_base={"REMOTE_ADDR": "192.168.0.50"}).get_data(as_text=True)
     run = client.get("/work/launcher-run.bat", environ_base={"REMOTE_ADDR": "192.168.0.50"}).get_data(as_text=True)
     assert run.index("chrome.exe") < run.index("msedge.exe")
+
+
+def test_shared_layout_align_and_one_window(client, app):
+    """열 순서·너비는 서버에 저장해 모든 PC가 같이 쓰고, 표 기본 정렬은 설정에서. 작업일지 화면엔 창 두 개 알림."""
+    import json
+    assert client.post("/work/layout/sheet", json={"order": ["job_name", "work_date"], "w": {"job_name": 300, "x": 5}, "rh": 30}).json["ok"]
+    page = client.get("/work/sheet").get_data(as_text=True)
+    data = json.loads(page.split('id="sheet-data" type="application/json">')[1].split("</script>")[0])
+    assert data["layout"] == {"order": ["job_name", "work_date"], "w": {"job_name": 300}, "rh": 30}
+    assert "icb-worklog-window" in page
+    client.post("/works/setup/align", data={"sheet:_all": "center", "sheet:work_qty": "right", "ship:qty": "left", "contacts:name": "bogus"})
+    data = json.loads(client.get("/work/sheet").get_data(as_text=True).split('id="sheet-data" type="application/json">')[1].split("</script>")[0])
+    assert data["align"] == {"_all": "center", "work_qty": "right"}
+    assert '"qty": "left"' in client.get("/work/ship").get_data(as_text=True)
+    assert "표 정렬·모양" in client.get("/works/setup/align").get_data(as_text=True)
+    client.post("/works/setup/align/layout-reset/sheet")
+    assert client.post("/work/layout/nope", json={}).status_code == 404
+    data = json.loads(client.get("/work/sheet").get_data(as_text=True).split('id="sheet-data" type="application/json">')[1].split("</script>")[0])
+    assert data["layout"] == {}

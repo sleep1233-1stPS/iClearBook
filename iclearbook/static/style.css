@@ -715,3 +715,9 @@ body.sheet-body.ms-body .sheet-hint { white-space: normal; }
 .grid.works.fit td:nth-child(1), .grid.works.fit td:nth-child(2), .grid.works.fit td.num, .grid.works.fit td:nth-child(7), .grid.works.fit td:last-child { white-space: nowrap; }
 .layout.noside { grid-template-columns: 1fr; }
 main.full { max-width: none; padding-bottom: 8px; }
+.align-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 14px; }
+.align-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.onewin { position: fixed; inset: 0; background: rgba(20,30,45,.45); z-index: 200; display: grid; place-items: center; }
+.onewin[hidden] { display: none; }
+.onewin-box { background: #fff; border-radius: 8px; padding: 20px 24px; max-width: 420px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+.onewin-box p { margin: 8px 0 14px; color: #4a5565; }

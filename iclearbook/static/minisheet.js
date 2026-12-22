@@ -9,7 +9,13 @@
   const LAYOUT_KEY = 'ms-layout-' + M.kind;
   let LAYOUT = {};
   try { LAYOUT = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') || {}; } catch (e) { LAYOUT = {}; }
-  const saveLayout = () => localStorage.setItem(LAYOUT_KEY, JSON.stringify(LAYOUT));
+  // 열 순서·너비·줄 높이는 서버에 적어 두고 모든 PC가 같이 쓴다 (사용자 요청 2026-12-22). 서버에 아직 없으면 이 PC에 기억한 모양
+  if (M.layout && Object.keys(M.layout).length) LAYOUT = M.layout;
+  const saveLayout = () => {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(LAYOUT));
+    if (M.layoutUrl) fetch(M.layoutUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(LAYOUT), keepalive: true }).catch(() => {});
+  };
+  const ALIGN = M.align || {};  // 작업일지 설정의 표 기본 정렬 (칸마다, 없으면 표 전체 _all)
   const LIST_OF = { courier: 'courier', pay: 'pay', charge: 'charge', client: 'client' };
   let COLS = (() => {
     const by = {}; M.cols.forEach(c => { by[c.f] = c; });
@@ -123,7 +129,7 @@
     blankTail(); sel.ar = sel.fr = sel.cr = Math.min(sel.cr, rows.length - 1); sel.ac = sel.fc = sel.cc = Math.min(sel.cc, NC() - 1);
     paint();
   }
-  function resetLayout() { localStorage.removeItem(LAYOUT_KEY); LAYOUT = {}; COLS.sort((a, b) => M.cols.indexOf(a) - M.cols.indexOf(b)); location.reload(); }
+  function resetLayout() { LAYOUT = {}; saveLayout(); localStorage.removeItem(LAYOUT_KEY); COLS.sort((a, b) => M.cols.indexOf(a) - M.cols.indexOf(b)); setTimeout(() => location.reload(), 150); }
   const resetBtn = document.getElementById('ms-reset');
   if (resetBtn) resetBtn.addEventListener('click', () => {
     if (dirtyRows().length || removed.length) { say('먼저 저장(Ctrl+S)한 뒤 다시 눌러 주세요.', 'warn'); return; }
@@ -208,7 +214,7 @@
       td.classList.toggle('cbg', !!bg);
       if (bg) td.style.setProperty('--cbg', bg); else td.style.removeProperty('--cbg');
       inp.style.color = fg;
-      inp.style.textAlign = (m.al && (m.al[c.f] || m.al._row)) || '';  // 칸 정렬 (없으면 기본: 숫자 오른쪽, 글자 왼쪽)
+      inp.style.textAlign = (m.al && (m.al[c.f] || m.al._row)) || ALIGN[c.f] || ALIGN._all || '';  // 칸 정렬 > 설정의 기본 정렬 > 숫자 오른쪽·글자 왼쪽
       td.classList.toggle('fx', !!m.fx[c.f]);
       td.classList.remove('err'); td.removeAttribute('title');
       if (m.fx[c.f]) td.title = '수식 ' + m.fx[c.f] + ' (두 번 누르거나 F2 로 보기)';

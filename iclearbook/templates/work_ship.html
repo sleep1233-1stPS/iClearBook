@@ -38,7 +38,8 @@
   window.MS = {
     kind: {{ kind | tojson }}, month: {{ month | tojson }}, today: {{ today | tojson }},
     cols: {{ cols | tojson }}, rows: {{ rows | tojson }}, lists: {{ lists | tojson }}, contacts: {{ contacts | tojson }}, readonly: {{ readonly | tojson }},
-    saveUrl: {{ url_for('work.ship_save' if kind == 'ship' else 'work.contacts_save') | tojson }}
+    saveUrl: {{ url_for('work.ship_save' if kind == 'ship' else 'work.contacts_save') | tojson }},
+    layout: {{ layout | tojson }}, align: {{ align | tojson }}, layoutUrl: {{ url_for('work.layout_save', kind=kind) | tojson }}
   };
 </script>
 <script src="{{ url_for('static', filename='minisheet.js') }}"></script>

@@ -34,7 +34,13 @@
   const LAYOUT_KEY = 'sheet-layout';
   let LAYOUT = {};
   try { LAYOUT = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') || {}; } catch (e) { LAYOUT = {}; }
-  const saveLayout = () => localStorage.setItem(LAYOUT_KEY, JSON.stringify(LAYOUT));
+  // 열 순서·너비·줄 높이는 서버에 적어 두고 모든 PC가 같이 쓴다 (사용자 요청 2026-12-22). 서버에 아직 없으면 이 PC에 기억한 모양
+  if (DATA.layout && Object.keys(DATA.layout).length) LAYOUT = DATA.layout;
+  const saveLayout = () => {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(LAYOUT));
+    if (DATA.layoutUrl) fetch(DATA.layoutUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(LAYOUT), keepalive: true }).catch(() => {});
+  };
+  const ALIGN = DATA.align || {};  // 작업일지 설정의 표 기본 정렬 (칸마다, 없으면 표 전체 _all)
   const COLS = (() => {
     const by = {}; DEFAULT_COLS.forEach(c => { by[c.f] = Object.assign({}, c); });
     const order = (LAYOUT.order || []).filter(f => by[f] && f !== 'source_no');
@@ -279,7 +285,7 @@
       td.classList.toggle('cbg', !!bg);
       if (bg) td.style.setProperty('--cbg', bg); else td.style.removeProperty('--cbg');
       inp.style.color = fg;
-      inp.style.textAlign = (m.al && (m.al[c.f] || m.al._row)) || '';  // 칸 정렬 (없으면 기본: 숫자 오른쪽, 글자 왼쪽)
+      inp.style.textAlign = (m.al && (m.al[c.f] || m.al._row)) || ALIGN[c.f] || ALIGN._all || '';  // 칸 정렬 > 설정의 기본 정렬 > 숫자 오른쪽·글자 왼쪽
       td.classList.toggle('fx', !!m.fx[c.f]);
       if (m.fx[c.f]) td.title = '수식 ' + m.fx[c.f] + ' (두 번 누르거나 F2 로 보기)';
     });
@@ -1265,7 +1271,7 @@
   }, true);
   function resetLayout() {
     if (dirtyRows().length || removed.length) { say('먼저 저장(Ctrl+S)한 뒤 다시 눌러 주세요.', 'warn'); return; }
-    localStorage.removeItem(LAYOUT_KEY); location.reload();
+    LAYOUT = {}; saveLayout(); localStorage.removeItem(LAYOUT_KEY); setTimeout(() => location.reload(), 150);  // 모든 PC 원래대로
   }
 
   // 창이 최대화면 디자인 파트까지 틀 고정 (오른쪽으로는 프린트·프레스만 움직임), 아니면 전체가 같이 움직임
