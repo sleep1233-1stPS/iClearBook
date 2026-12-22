@@ -1,9 +1,9 @@
 {# presets: 분류별 dict, client_id: 업체 id 또는 None #}
+<div class="preset-wrap">
 {% for cat in CATEGORIES %}
 <section class="preset-group">
-  <h3>{{ cat }}</h3>
   <table class="grid presets">
-    <tr><th>품목명</th><th>단위</th><th class="num">단가(원)</th><th></th></tr>
+    <tr><th><b class="cat-name">{{ cat }}</b> 품목명</th><th>단위</th><th class="num">단가(원)</th><th></th></tr>
     {% for p in presets[cat] %}
     <tr>
       <form method="post" action="{{ url_for('main.preset_update', pid=p.id) }}" id="pf{{ p.id }}"></form>
@@ -54,3 +54,4 @@
   </table>
 </section>
 {% endfor %}
+</div>
