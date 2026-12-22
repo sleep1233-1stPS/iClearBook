@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}작업일지{% endblock %} · iClearBook 작업일지</title>
-  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/staff.png') }}?v=2">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/' ~ (page_icon or 'staff') ~ '.png') }}?v=2">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="work-app{% block body_class %}{% endblock %}">

@@ -12,8 +12,8 @@ import socket
 from urllib.parse import quote, urlsplit
 
 import openpyxl
-from flask import (Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template, request,
-                   session, url_for)
+from flask import (Blueprint, Response, abort, current_app, flash, has_request_context, jsonify, redirect,
+                   render_template, request, session, url_for)
 
 from . import worklog as wlg
 from .db import get_db, get_settings, save_settings
@@ -692,7 +692,11 @@ LAUNCHER_VERSION = 2
 
 @bp.app_context_processor
 def _launcher_ctx():
-    return {"launcher_version": LAUNCHER_VERSION}
+    # 창 아이콘: 서버 PC에서 연 화면 = 초록(서버), 관리자 PC = 남색, 다른 PC(직원) = 주황
+    icon = "staff"
+    if has_request_context() and is_local():
+        icon = "server" if current_app.config.get("WORKLOG_ONLY") else "admin"
+    return {"launcher_version": LAUNCHER_VERSION, "page_icon": icon}
 
 
 def _bat_response(text, name):
@@ -775,13 +779,14 @@ def _launcher_run(url):
         "@echo off",
         "rem iClearBook worklog (staff). Run script sent by the server PC each time the shortcut starts.",
         f'set "URL={url}"',
-        # 윈도우7 직원 PC도 되게: 엣지(109까지 윈도우7 지원)나 크롬을 찾아 앱 모드로, 없으면 기본 브라우저로
+        # 윈도우7 직원 PC도 되게: 크롬이나 엣지(둘 다 109까지 윈도우7 지원)를 찾아 앱 모드로, 없으면 기본 브라우저로.
+        # 크롬 먼저: 엣지 앱 창은 작업 표시줄에 작업일지 아이콘 대신 엣지 아이콘이 나온다
         'set "B="',
-        'for %%P in ("%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" '
-        '"%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" '
-        '"%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" '
+        'for %%P in ("%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" '
         '"%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" '
-        '"%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe") do if not defined B if exist %%P set "B=%%~P"',
+        '"%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe" '
+        '"%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" '
+        '"%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe") do if not defined B if exist %%P set "B=%%~P"',
         *_OPENER_LINES,
         *_ICON_LINES,
         'if defined B (start "" "%B%" --app=%URL% --window-size=1400,900) else (start "" "%URL%")',

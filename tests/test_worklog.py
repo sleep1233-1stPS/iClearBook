@@ -418,3 +418,11 @@ def test_dash_work_qty_is_zero_and_kept_blank_on_statement():
     got = statements.guess_lines(w, presets)
     assert len(got) == 1 and got[0]["qty"] == 0 and got[0]["unit_price"] == 500 and "'-'" in got[0]["flag"]
     assert statements.guess_lines(dict(w, work_qty=None), presets)[0]["qty"] == 3  # 빈 칸이면 발주량으로 추정함 (비교)
+
+
+def test_window_icon_by_pc(client, app):
+    """창 아이콘: 이 PC(관리자 모드) = 남색, 다른 PC(직원) = 주황. 직원 바로가기는 크롬을 엣지보다 먼저 찾는다."""
+    assert "icons/admin.png" in client.get("/work/").get_data(as_text=True)
+    assert "icons/staff.png" in client.get("/work/", environ_base={"REMOTE_ADDR": "192.168.0.50"}).get_data(as_text=True)
+    run = client.get("/work/launcher-run.bat", environ_base={"REMOTE_ADDR": "192.168.0.50"}).get_data(as_text=True)
+    assert run.index("chrome.exe") < run.index("msedge.exe")
