@@ -323,3 +323,15 @@ def test_order_garments_not_dropped_and_bill_basis():
     assert [(l["unit"], l["qty"]) for l in stm.guess_lines(w, [], "garment")] == [("벌", 4)]
     only = stm.guess_lines(dict(w, work_qty=None, order_qty="반팔상의 1장"), [], "yard")
     assert len(only) == 1 and "청구 기준" in only[0]["flag"]  # 기준에 맞는 수량이 없어도 말없이 빠지지 않음
+
+
+def test_order_items_all_read_even_without_commas_or_with_sample_words():
+    presets = [{"id": 1, "name": "반팔세트", "unit": "벌", "unit_price": 1800, "category": "유니폼"}]
+    for order, want in [("하의 1장(샘플)", ["하의 1장"]), ("반팔상의1장/하의1장", ["반팔상의 1장", "하의 1장"]),
+                        ("반팔세트 4벌+하의 1장", ["반팔세트 4벌", "하의 1장"]), ("반팔상의 1장 하의 1장", ["반팔상의 1장", "하의 1장"])]:
+        got = stm.guess_lines({"ledger_name": "12/2-가", "work_qty": 2, "unit": "야드", "order_qty": order}, presets)
+        assert [l["spec"] for l in got[1:]] == want, order
+    got = stm.guess_lines({"ledger_name": "12/2-가", "work_qty": 2, "unit": "야드", "order_qty": "반팔세트 4벌, 하의 1장"}, presets)
+    assert got[1]["unit_price"] == 1800 and got[2]["unit_price"] == 0 and "단가 없음" in got[2]["flag"]
+    got = stm.guess_lines({"ledger_name": "12/2-가", "work_qty": 2, "unit": "야드", "order_qty": "긴팔상의 10장 외 3"}, [])
+    assert "읽지 못한 부분" in got[-1]["flag"]

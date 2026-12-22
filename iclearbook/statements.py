@@ -6,6 +6,8 @@ import re
 
 VAT_RATE = 0.1
 GARMENT_RE = re.compile(r"(\D+?)\s*(\d+(?:\.\d+)?)\s*(장|벌|개)")
+# 발주량 안의 '이름 숫자 단위' 하나 (이름은 띄어쓰기·기호 없는 한 덩어리, 앞의 '샘플' 같은 말은 따로 떨어짐)
+ORDER_ITEM_RE = re.compile(r"([^\d\s,/+()\[\]&·]+?)\s*(\d+(?:\.\d+)?)\s*(장|벌|개)")
 
 
 def line_amount(qty, unit_price):
@@ -79,29 +81,15 @@ def guess_lines(work, presets, basis=""):
         l["print"] = not garment_unit
     n_print = len(lines)
     order = work["order_qty"] or ""
-    for p in presets:
-        if p["category"] not in ("유니폼", "재단"):
-            continue
-        m = re.search(re.escape(p["name"]) + r"\s*(\d+(?:\.\d+)?)\s*(" + re.escape(p["unit"]) + ")?", order)
-        if m:
-            qty = float(m.group(1))
-            lines.append({
-                "item_name": item,
-                "spec": f"{p['name']} {qty:g}{p['unit']}",
-                "unit": p["unit"],
-                "qty": qty,
-                "unit_price": p["unit_price"],
-                "preset_id": p["id"],
-                "flag": f"수량 추정: 발주량 '{order}'에서 읽음",
-            })
-    if len(lines) == n_print and not (garment_unit and n_print):
-        # 발주량의 '반팔세트 4벌', '긴바지 3장' 같은 의류 수량 (작업량이 있어도, 프리셋이 없어도 빠지지 않게 — 2026-12-22 고침)
-        for seg in re.split(r"[,\n]", order):
-            m = GARMENT_RE.fullmatch(seg.strip())
-            if not m:
-                continue
-            name, qty, unit = m.group(1).strip(), float(m.group(2)), m.group(3)
-            preset = next((p for p in presets if p["name"] == name), None)
+    if not garment_unit or not n_print:
+        # 발주량의 의류 수량을 모두 읽는다: '반팔세트 4벌, 하의 1장', '반팔상의1장/하의1장', '하의 1장(샘플)' …
+        # 프리셋이 있으면 그 단가, 없으면 단가 0 + 표시. 읽지 못한 숫자가 남으면 표시 (말없이 빠지지 않게, 2026-12-22)
+        by_name = {re.sub(r"\s+", "", p["name"]): p for p in presets if p["category"] in ("유니폼", "재단")}
+        left = order
+        for m in ORDER_ITEM_RE.finditer(order):
+            name, qty, unit = m.group(1), float(m.group(2)), m.group(3)
+            preset = by_name.get(name) or next((p for k, p in by_name.items() if k.endswith(name) or name.endswith(k)), None)
+            left = left.replace(m.group(0), " ", 1)
             lines.append({
                 "item_name": item,
                 "spec": f"{name} {qty:g}{unit}",
@@ -110,8 +98,11 @@ def guess_lines(work, presets, basis=""):
                 "unit_price": preset["unit_price"] if preset else 0,
                 "preset_id": preset["id"] if preset else None,
                 "flag": f"수량 추정: 발주량 '{order}'에서 읽음"
-                + ("" if preset else f" / 단가 없음: '{name}' 프리셋이 없습니다"),
+                + ("" if preset else f" / 단가 없음: '{name}' 프리셋이 없습니다")
+                + (f" / '{preset['name']}' 단가로 넣음(이름이 달라 확인)" if preset and re.sub(r"\s+", "", preset["name"]) != name else ""),
             })
+        if re.search(r"\d", left) and len(lines) > n_print:
+            lines[-1]["flag"] += f" / 발주량에 읽지 못한 부분이 있습니다: '{left.strip()}'"
     if basis in ("yard", "garment") and lines:
         is_print = [bool(l.get("print")) for l in lines]
         kept = [l for l, pr in zip(lines, is_print) if pr == (basis == "yard")]
@@ -124,7 +115,8 @@ def guess_lines(work, presets, basis=""):
     if not lines:
         lines.append({
             "item_name": item, "spec": "", "unit": work["unit"] or "", "qty": 0, "unit_price": 0,
-            "preset_id": None, "flag": "작업량이 없어 수량·단가를 직접 넣어야 합니다",
+            "preset_id": None, "flag": "작업량이 없어 수량·단가를 직접 넣어야 합니다"
+            + (f" (발주량: '{work['order_qty']}')" if work["order_qty"] else ""),
         })
     return lines
 
