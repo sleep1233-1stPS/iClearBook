@@ -2,11 +2,14 @@
 <script>
 (function () {
   var KEY = 'icb-keep-scroll', here = location.pathname + location.search;
-  document.addEventListener('submit', function (e) {
-    var f = e.target;
+  function remember(f) {
     if (!f || (f.method || '').toLowerCase() !== 'post' || f.hasAttribute('data-noscroll')) return;
     try { sessionStorage.setItem(KEY, JSON.stringify({ from: here, path: location.pathname, y: window.scrollY, t: Date.now() })); } catch (err) {}
-  }, true);
+  }
+  document.addEventListener('submit', function (e) { remember(e.target); }, true);
+  // form.submit() 으로 보내는 것(✕ 빼기 두 번 누르기, 확인 창 뒤 보내기 등)은 submit 이벤트가 안 생겨서 여기서도 기억한다
+  var orig = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () { remember(this); return orig.apply(this, arguments); };
   var s = null;
   try { s = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (err) {}
   // 같은 주소(탭 포함)로 돌아왔거나, 같은 화면의 다른 탭으로 바뀌지 않았을 때만. 1분 넘게 지난 것은 버림
