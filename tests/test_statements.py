@@ -178,8 +178,15 @@ def test_move_keeps_flags_but_save_clears(client, app, tmp_path):
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM statement_lines WHERE statement_id = 2 AND flag != ''").fetchone()[0] >= 1
     client.post("/statements/2/save", data=base)
+    with app.app_context():  # 임시저장: 고친 줄의 ⚠ 만 지워지고 안 고친 줄은 남는다
+        left = get_db().execute("SELECT * FROM statement_lines WHERE statement_id = 2 AND flag != ''").fetchall()
+    for l in left:
+        assert (l["qty"], l["unit_price"]) == (1, 0)  # 이미 같은 값이라 '고친 줄'이 아님
+        client.post(f"/statements/2/lines/{l['id']}/ok")
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM statement_lines WHERE statement_id = 2 AND flag != ''").fetchone()[0] == 0
+    # 고치지 않고 저장하면 ⚠ 가 그대로
+    client.post("/statements/generate", data={"month": "2026-11", "include_service": "1"})
 
 
 def test_shipping_fee_lines_prepaid_only(client, app):
@@ -378,3 +385,19 @@ def test_order_name_rules_per_client(client, app, tmp_path):
         assert [u["name"] for u in stm.unmapped_order_names(get_db(), 1)] == ["대"]
     page = client.get("/clients/1/prices").get_data(as_text=True)
     assert "발주량 이름 정리" in page and "data-soft" in page
+
+
+def test_temp_save_keeps_unreviewed_flags(client, app, tmp_path):
+    _setup(client, tmp_path)
+    client.post("/statements/generate", data={"month": "2026-11"})
+    with app.app_context():
+        ls = get_db().execute("SELECT * FROM statement_lines WHERE statement_id = 2 ORDER BY sort_order").fetchall()
+    assert ls[0]["flag"]
+    same = {"issue_date": "2026-11-30", "line_id": [str(l["id"]) for l in ls], "item_name": [l["item_name"] for l in ls],
+            "spec": [l["spec"] for l in ls], "unit": [l["unit"] for l in ls], "qty": [f"{l['qty']:g}" for l in ls],
+            "unit_price": [str(int(l["unit_price"])) for l in ls]}
+    r = client.post("/statements/2/save", data=same, follow_redirects=True)
+    assert "확인할 줄" in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT flag FROM statement_lines WHERE id = ?", (ls[0]["id"],)).fetchone()[0]
+    assert 'data-unsaved="명세서 수정"' in client.get("/statements/2").get_data(as_text=True)

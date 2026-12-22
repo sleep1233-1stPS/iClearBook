@@ -77,9 +77,9 @@
   picks().forEach(c => c.addEventListener('change', paint));
   [bp, document.getElementById('cancel-month')].forEach(b => b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); }));
   bp.addEventListener('click', e => { if (!e.detail) return; const n = picks().filter(c => c.checked).length;
-    if (n && confirm('고른 발행 대기 명세서 ' + n + '장을 취소할까요?')) { document.getElementById('cancel-all').value = ''; window.icbSoft(f); } });
+    if (n && confirm('고른 발행 대기 명세서 ' + n + '장을 취소할까요?\n직접 추가하거나 고친 줄도 함께 없어집니다.')) { document.getElementById('cancel-all').value = ''; window.icbSoft(f); } });
   document.getElementById('cancel-month').addEventListener('click', e => { if (!e.detail) return;
-    if (confirm('{{ month }} 발행 대기 명세서 {{ waiting|length }}장을 모두 취소할까요?\n확정된 명세서는 그대로입니다.')) {
+    if (confirm('{{ month }} 발행 대기 명세서 {{ waiting|length }}장을 모두 취소할까요?\n직접 추가하거나 고친 줄도 함께 없어집니다. 확정된 명세서는 그대로입니다.')) {
       picks().forEach(c => c.checked = false); document.getElementById('cancel-all').value = '1'; window.icbSoft(f); } });
   const df = document.getElementById('dup-form');
   if (df) df.addEventListener('submit', e => { e.preventDefault(); window.icbSoft(df); });

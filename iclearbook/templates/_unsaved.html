@@ -8,7 +8,7 @@
 <script>
 (function () {
   function changed(el) {
-    if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button' || !el.name) return false;
+    if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button' || !el.name || el.hasAttribute('data-nodirty')) return false;
     if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
     if (el.tagName === 'SELECT') return [...el.options].some(o => o.selected !== o.defaultSelected) &&
       !(el.selectedIndex === 0 && ![...el.options].some(o => o.defaultSelected));

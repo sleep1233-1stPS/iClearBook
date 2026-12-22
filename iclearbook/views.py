@@ -1172,6 +1172,7 @@ def statement_save(sid):
     ids = f.getlist("line_id", type=int)
     fields = [f.getlist(k) for k in ("item_name", "spec", "unit", "qty", "unit_price")]
     bad = 0
+    old = {r["id"]: r for r in db.execute("SELECT * FROM statement_lines WHERE statement_id = ?", (sid,))}
     for lid, item, spec, unit, qty, price in zip(ids, *fields):
         try:
             q = float(qty.replace(",", "") or 0)
@@ -1179,8 +1180,11 @@ def statement_save(sid):
         except ValueError:
             bad += 1
             continue
-        # 저장 버튼일 때만 ⚠ 확인 표시를 지운다 (이동·끼워넣기 때는 그대로 둔다)
-        clear = "" if f.get("op") else ", flag = ''"
+        # 임시저장(사용자 요청 2026-12-22): 고친 줄의 ⚠ 만 지우고, 안 본 줄의 ⚠ 는 남긴다. 이동·끼워넣기 때는 그대로
+        o = old.get(lid)
+        changed = o is None or (item.strip(), spec.strip(), unit.strip(), q, p) != (
+            o["item_name"] or "", o["spec"] or "", o["unit"] or "", o["qty"] or 0, o["unit_price"] or 0)
+        clear = ", flag = ''" if changed and not f.get("op") else ""
         db.execute(
             f"UPDATE statement_lines SET item_name = ?, spec = ?, unit = ?, qty = ?, unit_price = ?{clear} "
             "WHERE id = ? AND statement_id = ?",
@@ -1207,7 +1211,8 @@ def statement_save(sid):
         db.commit()
         return redirect(url_for("main.statement_detail", sid=sid) + "#lines")
     db.commit()
-    flash("저장했습니다." if not bad else f"저장했습니다. 숫자가 아닌 값이 있는 {bad}줄은 건너뛰었습니다.",
+    left = db.execute("SELECT COUNT(*) FROM statement_lines WHERE statement_id = ? AND flag != ''", (sid,)).fetchone()[0]
+    flash(("저장했습니다." + (f" 확인할 줄 {left}개가 남아 있습니다." if left else "")) if not bad else f"저장했습니다. 숫자가 아닌 값이 있는 {bad}줄은 건너뛰었습니다.",
           "error" if bad else "message")
     return redirect(url_for("main.statement_detail", sid=sid))
 
@@ -1349,6 +1354,17 @@ def statement_line_calc(sid):
     )
     db.commit()
     flash(f"'{spec}' 줄을 넣었습니다. 단가 {price:,}원 (기본 {base['unit_price']:,} + 부속 {price - base['unit_price']:,})")
+    return redirect(url_for("main.statement_detail", sid=sid) + "#lines")
+
+
+@bp.route("/statements/<int:sid>/lines/<int:lid>/ok", methods=["POST"])
+def statement_line_ok(sid, lid):
+    """⚠ 확인 표시 하나 지우기 ('확인함')."""
+    st, _ = _get_statement(sid)
+    if st is not None and _editable(st):
+        db = get_db()
+        db.execute("UPDATE statement_lines SET flag = '' WHERE id = ? AND statement_id = ?", (lid, sid))
+        db.commit()
     return redirect(url_for("main.statement_detail", sid=sid) + "#lines")
 
 

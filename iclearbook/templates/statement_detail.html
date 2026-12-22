@@ -11,7 +11,7 @@
   </div>
 </div>
 
-<form method="post" action="{{ url_for('main.statement_save', sid=st.id) }}" id="save"></form>
+<form method="post" action="{{ url_for('main.statement_save', sid=st.id) }}" id="save" data-unsaved="명세서 수정"></form>
 <div class="panel inline-fields">
   <label>전표일자 <input type="date" form="save" name="issue_date" value="{{ st.issue_date }}" {{ 'disabled' if locked }}></label>
   <label>부가세 <select form="save" name="vat_mode" {{ 'disabled' if locked }}>
@@ -38,7 +38,7 @@
   <tr>{% if not locked %}<th class="chk"><input type="checkbox" id="pick-all" title="모두 고르기"></th>{% endif %}<th>품명</th><th>규격</th><th>단위</th><th class="num">수량</th><th class="num">단가</th><th class="num">금액</th><th></th></tr>
   {% for l in lines %}
   <tr class="{{ 'flagged' if l.flag }}" data-kind="{{ line_kind(l) }}">
-    {% if not locked %}<td class="chk"><input type="checkbox" form="save" name="pick" value="{{ l.id }}" class="pick"></td>{% endif %}
+    {% if not locked %}<td class="chk"><input type="checkbox" form="save" name="pick" value="{{ l.id }}" class="pick" data-nodirty></td>{% endif %}
     <td><input type="hidden" form="save" name="line_id" value="{{ l.id }}">
         <input form="save" name="item_name" value="{{ l.item_name }}" {{ 'disabled' if locked }}></td>
     <td><input form="save" name="spec" value="{{ l.spec }}" {{ 'disabled' if locked }}></td>
@@ -53,7 +53,9 @@
       <button form="save" name="op" value="delete:{{ l.id }}" class="btn small danger" title="이 줄 삭제"
               onclick="return confirm('이 줄을 지울까요?')">×</button>{% endif %}</td>
   </tr>
-  {% if l.flag %}<tr class="flag-note"><td colspan="{{ 7 if locked else 8 }}">⚠ {{ l.flag }}</td></tr>{% endif %}
+  {% if l.flag %}<tr class="flag-note"><td colspan="{{ 7 if locked else 8 }}">⚠ {{ l.flag }}
+    {% if not locked %}<form method="post" action="{{ url_for('main.statement_line_ok', sid=st.id, lid=l.id) }}" class="inline" data-soft>
+      <button class="btn tiny" title="확인했으면 이 표시를 지움 (줄을 고치고 저장해도 지워짐)">확인함</button></form>{% endif %}</td></tr>{% endif %}
   {% endfor %}
   <tr class="total">{% if not locked %}<td></td>{% endif %}<td colspan="3">합계 (수량 {{ t.qty_sum | qty }})</td><td></td><td class="num">공급가</td><td class="num">{{ t.supply | won }}</td><td></td></tr>
   <tr class="total">{% if not locked %}<td></td>{% endif %}<td colspan="4"></td><td class="num">부가세</td><td class="num">{{ t.vat | won }}</td><td></td></tr>
@@ -124,7 +126,7 @@
 {% if not locked %}
 <div class="save-bar">
   <button form="save" class="btn primary">저장</button>
-  <span class="muted">모든 칸은 직접 고칠 수 있습니다. ↑↓ 이동, + 아래에 줄 끼워 넣기, × 삭제를 눌러도 입력 중인 수정은 함께 저장됩니다.</span>
+  <span class="muted">모든 칸은 직접 고칠 수 있습니다. 저장은 임시저장이라 확정 전까지 계속 고칠 수 있고, 고친 줄의 ⚠ 만 지워집니다(안 본 줄은 '확인함'으로). ↑↓ 이동, + 아래에 줄 끼워 넣기, × 삭제를 눌러도 입력 중인 수정은 함께 저장됩니다.</span>
 </div>
 
 <h2 id="calc">재단 계산기</h2>
@@ -190,7 +192,7 @@
     {% set n_flag = lines | selectattr('flag') | list | length %}{% set n_blank = lines | rejectattr('qty') | list | length %}
     <button class="btn primary"{% if n_flag or n_blank %} onclick="return confirm('확인할 줄 {{ n_flag }}개{% if n_blank %}, 수량이 빈 줄 {{ n_blank }}개{% endif %}가 남아 있습니다.\n그대로 확정할까요?')"{% endif %}>확정하기</button></form>
   <form method="post" action="{{ url_for('main.statement_status', sid=st.id) }}" class="inline"
-        onsubmit="return confirm('이 명세서를 지울까요? 들어 있던 작업은 다시 명세서 만들기에 쓸 수 있습니다.')">
+        onsubmit="return confirm('이 명세서를 지울까요? 직접 추가하거나 고친 줄도 함께 없어지고, 들어 있던 작업은 다시 명세서 만들기에 쓸 수 있습니다.')">
     <input type="hidden" name="action" value="delete"><button class="btn danger">명세서 삭제</button></form>
   <span class="muted">저장하지 않은 수정은 확정 전에 저장하세요.</span>
 </div>

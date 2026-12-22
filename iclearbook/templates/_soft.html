@@ -2,6 +2,13 @@
    window.icbSoft(form, {이름: 값}) — 다른 화면으로 가는 응답이면 그냥 그 화면을 연다. 안 되면 예전처럼 제출. #}
 <script>
 window.icbSoft = async function (form, extra) {
+  // 다른 저장 폼에 저장 안 한 내용이 있으면 화면을 바꿔 끼우기 전에 먼저 저장할지 묻는다 (사라지지 않게)
+  const dirty = window.icbDirtyForms ? window.icbDirtyForms().filter(x => x.f !== form) : [];
+  if (dirty.length) {
+    if (!confirm('저장하지 않은 ' + dirty[0].f.dataset.unsaved + ' ' + dirty[0].n + '칸이 있습니다.\n먼저 저장하고 계속할까요? (취소 = 아무것도 안 함)')) return;
+    try { const r0 = await fetch(dirty[0].f.action, { method: 'POST', body: new FormData(dirty[0].f), credentials: 'same-origin' }); if (!r0.ok) throw new Error(r0.status); }
+    catch (err) { alert('저장하지 못했습니다. 먼저 저장 버튼을 눌러 주세요.'); return; }
+  }
   const y = window.scrollY, fd = new FormData(form);
   Object.keys(extra || {}).forEach(k => fd.append(k, extra[k]));
   try {
