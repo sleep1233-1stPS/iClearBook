@@ -648,21 +648,34 @@ def fabric_save():
 def client_link():
     """거래처에 없는 업체 이름(직원이 새로 쓴 것)을 기존 거래처로 연결하거나 새 거래처로 등록."""
     db = get_db()
-    name = request.form.get("name", "")
-    target = request.form.get("target", "")
-    if target == "__new__":
-        cid = db.execute("INSERT INTO clients (name) VALUES (?)", (name,)).lastrowid
-        new_name = name
-    else:
-        r = db.execute("SELECT id, name FROM clients WHERE id = ?", (target,)).fetchone()
-        if r is None:
-            flash("거래처를 골라 주세요.", "error")
-            return redirect(url_for("wl.lists", tab="client"))
-        cid, new_name = r["id"], r["name"]
-    n = db.execute("UPDATE work_logs SET client_id = ?, client_name = ? WHERE client_id IS NULL AND client_name = ?",
-                   (cid, new_name, name)).rowcount
+    # 한 줄씩(name·target 하나) 또는 '고른 것 한 번에 연결'(여러 쌍, 사용자 요청 2026-12-22)
+    pairs = [(n, t) for n, t in zip(request.form.getlist("name"), request.form.getlist("target")) if n and t]
+    if not pairs:
+        flash("거래처를 골라 주세요.", "error")
+        return redirect(url_for("wl.lists", tab="client"))
+    done = []
+    for name, target in pairs:
+        if target == "__new__":
+            old = db.execute("SELECT id, name FROM clients WHERE name = ?", (name,)).fetchone()
+            cid, new_name = (old["id"], old["name"]) if old else (
+                db.execute("INSERT INTO clients (name) VALUES (?)", (name,)).lastrowid, name)
+        else:
+            r = db.execute("SELECT id, name FROM clients WHERE id = ?", (target,)).fetchone()
+            if r is None:
+                continue
+            cid, new_name = r["id"], r["name"]
+        n = db.execute("UPDATE work_logs SET client_id = ?, client_name = ? WHERE client_id IS NULL AND client_name = ?",
+                       (cid, new_name, name)).rowcount
+        done.append((name, new_name, n))
     db.commit()
-    flash(f"'{name}' 작업 {n}건을 거래처 '{new_name}' 에 연결했습니다.")
+    if len(done) == 1:
+        name, new_name, n = done[0]
+        flash(f"'{name}' 작업 {n}건을 거래처 '{new_name}' 에 연결했습니다.")
+    elif done:
+        flash(f"{len(done)}개 업체, 작업 {sum(d[2] for d in done)}건을 연결했습니다: "
+              + ", ".join(f"{a} → {b}" for a, b, _ in done))
+    else:
+        flash("거래처를 골라 주세요.", "error")
     return redirect(url_for("wl.lists", tab="client"))
 
 

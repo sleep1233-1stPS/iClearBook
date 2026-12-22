@@ -168,6 +168,19 @@ def test_unknown_client_linked_by_admin(app, client):
     assert w["client_id"] == cid and w["client_name"] == "가나상사"
 
 
+def test_unknown_clients_linked_in_one_go(app, client):
+    _setup(app)
+    _login(client)
+    for n in ("가나 상사", "다라무역", "마바상회"):
+        client.post("/work/new", data=_work(client_name=n, print_done="2026-12-03"))
+    cid = _db(app).execute("SELECT id FROM clients WHERE name='가나상사'").fetchone()[0]
+    r = client.post("/works/setup/client/link", follow_redirects=True,
+                    data={"name": ["가나 상사", "다라무역"], "target": [str(cid), "__new__"]})
+    assert "2개 업체" in r.get_data(as_text=True)
+    rows = dict(_db(app).execute("SELECT client_name, client_id FROM work_logs").fetchall())
+    assert rows["가나상사"] == cid and rows["다라무역"] and rows["마바상회"] is None
+
+
 def test_edit_conflict_warns(app, client):
     _setup(app)
     _login(client)

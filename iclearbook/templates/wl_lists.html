@@ -107,11 +107,35 @@
   <tr><td colspan="4" class="muted">연결할 업체가 없습니다.</td></tr>
   {% endfor %}
 </table>
+{% if unknown_clients %}
+<div class="bulk-link">
+  <button type="button" class="btn primary" id="bulk-preview">고른 것 한 번에 연결</button>
+  <span class="muted small">줄마다 거래처를 골라 두고 누르면, 무엇을 어디에 연결할지 먼저 보여 줍니다. 고르지 않은 줄은 그대로 둡니다.</span>
+  <div id="bulk-box" class="panel bulk-box" hidden>
+    <b>이렇게 연결할까요?</b>
+    <ul id="bulk-list"></ul>
+    <form method="post" action="{{ url_for('wl.client_link') }}" id="bulk-form" class="inline"></form>
+    <button type="button" class="btn primary" id="bulk-go">연결하기</button>
+    <button type="button" class="btn" id="bulk-cancel">취소</button>
+  </div>
+</div>
+{% endif %}
 {% endif %}
 <script>
 (function () {
   // 더하기·▲▼·✕ 빼기는 화면을 새로 열지 않고 목록만 바꾼다 (깜박임·스크롤 튐 없이, 사용자 요청 2026-12-22)
-  function isSoft(f) { return f && /\/option\//.test(f.getAttribute('action') || ''); }
+  function isSoft(f) { return f && /\/option\/|\/client\/link/.test(f.getAttribute('action') || ''); }
+  // 화면을 바꿔 끼워도 다른 줄에 골라 둔 거래처·찾기 글자는 남긴다
+  function keepPicks() {
+    const m = {};
+    document.querySelectorAll('select[name=target]').forEach(s => { const n = s.form && s.form.querySelector('input[name=name]'); const box = s.previousElementSibling;
+      if (n && s.value) m[n.value] = { v: s.value, q: box && box.classList.contains('sel-search') ? box.value : '' }; });
+    return m;
+  }
+  function putPicks(m) {
+    document.querySelectorAll('select[name=target]').forEach(s => { const n = s.form && s.form.querySelector('input[name=name]'); const k = n && m[n.value]; if (!k) return;
+      const box = s.previousElementSibling; if (box && box.classList.contains('sel-search') && k.q) { box.value = k.q; box.dispatchEvent(new Event('input')); } s.value = k.v; });
+  }
   async function soft(form) {
     const y = window.scrollY;
     try {
@@ -121,9 +145,11 @@
       const now = document.querySelector('main'), next = doc.querySelector('main');
       if (!now || !next) throw new Error('no main');
       const focusName = document.activeElement && document.activeElement.closest('form.opt-add') ? [...document.querySelectorAll('form.opt-add')].indexOf(document.activeElement.closest('form.opt-add')) : -1;
+      const picks = keepPicks(); delete picks[(form.querySelector('input[name=name]') || {}).value];
       now.innerHTML = next.innerHTML;
       window.scrollTo(0, y);
       if (window.icbSelSearch) window.icbSelSearch(now);
+      if (!form.id || form.id !== 'bulk-form') putPicks(picks);
       if (focusName >= 0) { const f = document.querySelectorAll('form.opt-add')[focusName]; const i = f && f.querySelector('input[name=value]'); if (i) i.focus({ preventScroll: true }); }
     } catch (e) { HTMLFormElement.prototype.submit.call(form); }  // 안 되면 예전처럼 화면을 새로 연다
   }
@@ -139,6 +165,21 @@
       if (isSoft(form)) soft(form); else HTMLFormElement.prototype.submit.call(form);
       return;
     }
+    // 고른 것 한 번에 연결: 먼저 '이름 → 거래처' 를 보여 주고, [연결하기] 를 눌러야 연결
+    if (e.target.id === 'bulk-preview') {
+      const list = document.getElementById('bulk-list'), form = document.getElementById('bulk-form');
+      list.innerHTML = ''; form.innerHTML = '';
+      document.querySelectorAll('select[name=target]').forEach(s => {
+        const n = s.form && s.form.querySelector('input[name=name]'); if (!n || !s.value) return;
+        const li = document.createElement('li'); li.textContent = n.value + '  →  ' + (s.value === '__new__' ? '새 거래처로 등록' : s.options[s.selectedIndex].text); list.appendChild(li);
+        [['name', n.value], ['target', s.value]].forEach(([k, v]) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; form.appendChild(i); });
+      });
+      if (!list.children.length) { const li = document.createElement('li'); li.textContent = '고른 줄이 없습니다. 줄마다 거래처를 먼저 골라 주세요.'; list.appendChild(li); }
+      document.getElementById('bulk-go').disabled = !form.children.length;
+      document.getElementById('bulk-box').hidden = false; return;
+    }
+    if (e.target.id === 'bulk-cancel') { document.getElementById('bulk-box').hidden = true; return; }
+    if (e.target.id === 'bulk-go') { if (e.detail > 0) soft(document.getElementById('bulk-form')); return; }
     const sn = e.target.closest && e.target.closest('.same-name');
     if (sn) sn.closest('tr').querySelector('input[name=to]').value = sn.dataset.name;
   });

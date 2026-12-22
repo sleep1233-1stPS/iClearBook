@@ -729,3 +729,6 @@ main.full { max-width: none; padding-bottom: 8px; }
 .list-note { margin: 6px 0 0; }
 .sel-search { width: 96px; margin-right: 4px; font-size: 12px; padding: 3px 6px; }
 .sel-search.none { border-color: #d97706; background: #fff7ed; }
+.bulk-link { margin-top: 10px; }
+.bulk-box { margin-top: 8px; max-width: 640px; }
+.bulk-box ul { margin: 8px 0 12px; padding-left: 18px; }
