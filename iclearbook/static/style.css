@@ -782,3 +782,11 @@ table.cf-head td.lst.cur::after { display: none !important; }
 .name-todo ul { columns: 3 300px; column-gap: 28px; margin: 6px 0 0; padding-left: 18px; max-height: 190px; overflow-y: auto; }
 .name-todo li { break-inside: avoid; margin-bottom: 2px; }
 .btn.tiny { padding: 0 6px; font-size: 11px; line-height: 18px; margin-left: 6px; }
+/* 고른 칸 합계 (엑셀 상태 줄처럼, 2026-12-29) */
+.sel-stat { position: fixed; right: 16px; bottom: 6px; z-index: 50; background: #f3f6fa; border: 1px solid #b4bfcc; border-radius: 4px;
+  padding: 3px 10px; font-size: 12px; color: #4a5566; box-shadow: 0 1px 4px rgba(0,0,0,.12); white-space: nowrap; pointer-events: none; }
+.sel-stat[hidden] { display: none; }
+.sel-stat b { color: #1d2433; font-weight: 600; }
+.sel-stat span { margin-left: 14px; }
+.sel-stat .sum b { color: #1d5fb8; }
+@media print { .sel-stat { display: none !important; } }

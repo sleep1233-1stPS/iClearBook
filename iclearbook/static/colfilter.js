@@ -134,4 +134,31 @@
     addBtns(); paintBtns();
     return api;
   };
+
+  // 여러 칸을 고르면 엑셀 아래 상태 줄처럼 개수·합계·평균·최소·최대 (사용자 요청 2026-12-29). 표로 입력·택배·연락처가 같이 씀
+  // cells: [{ v: 칸 글자, type: 칸 종류 }] (가려진 줄은 넣지 않음). 날짜·체크 칸과 0으로 시작하는 번호(전화·우편)는 더하지 않음
+  let statEl = null;
+  const NUM_RE = /^[-+]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/;
+  window.ICBSelStat = function (cells) {
+    if (!statEl) {
+      statEl = document.createElement('div'); statEl.className = 'sel-stat'; statEl.hidden = true;
+      statEl.title = '고른 칸 (가려진 줄 제외)'; document.body.appendChild(statEl);
+    }
+    if (!cells || cells.length < 2) { statEl.hidden = true; return; }
+    let n = 0, k = 0, sum = 0, min = Infinity, max = -Infinity;
+    cells.forEach(c => {
+      const t = String(c.v == null ? '' : c.v).trim();
+      if (!t) return;
+      n++;
+      if (c.type === 'date' || c.type === 'flag' || !NUM_RE.test(t) || /^0\d/.test(t.replace(/^[-+]/, ''))) return;
+      const x = parseFloat(t.replace(/,/g, '')); if (!isFinite(x)) return;
+      k++; sum += x; if (x < min) min = x; if (x > max) max = x;
+    });
+    if (!n) { statEl.hidden = true; return; }
+    const fmt = x => (Math.round(x * 100) / 100).toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+    statEl.innerHTML = k
+      ? `평균 <b>${fmt(sum / k)}</b><span>개수 <b>${n}</b></span><span>숫자 개수 <b>${k}</b></span><span>최소 <b>${fmt(min)}</b></span><span>최대 <b>${fmt(max)}</b></span><span class="sum">합계 <b>${fmt(sum)}</b></span>`
+      : `개수 <b>${n}</b>`;
+    statEl.hidden = false;
+  };
 })();

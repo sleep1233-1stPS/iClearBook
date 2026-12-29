@@ -370,6 +370,11 @@
     }
     for (let j = g.c1; j <= g.c2; j++) { const th = thead.rows[0].cells[j + 1]; th.classList.add(allRows ? 'hall' : 'hsel'); painted.push(th); }
     if (rows[sel.cr]) { const cur = rows[sel.cr].inputs[sel.cc].parentElement; cur.classList.add('cur'); painted.push(cur); }
+    if (window.ICBSelStat) {  // 고른 칸 합계 (엑셀 상태 줄처럼, 표로 입력과 같음)
+      const out = [];
+      if (many) for (let i = g.r1; i <= g.r2; i++) if (vis(i) && rows[i]) for (let j = g.c1; j <= g.c2; j++) out.push({ v: rows[i].vals[COLS[j].f], type: COLS[j].type });
+      window.ICBSelStat(out);
+    }
   }
   function reveal(ri, ci) {  // 머리글에 가리지 않게 스크롤
     const td = rows[ri].inputs[ci].parentElement, wr = wrap.getBoundingClientRect(), r = td.getBoundingClientRect();

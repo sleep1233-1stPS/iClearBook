@@ -412,6 +412,13 @@
     }
     const cur = cellInput(sel.cr, sel.cc).parentElement;  // 엑셀처럼 범위를 넓혀도 '지금 칸'은 그대로
     cur.classList.add('cur'); painted.push(cur);
+    selStat(g);
+  }
+  function selStat(g) {  // 고른 칸 합계 (엑셀 상태 줄처럼)
+    if (!window.ICBSelStat) return;
+    const out = [];
+    if (multi()) for (let i = g.r1; i <= g.r2; i++) if (vis(i) && rows[i]) for (let j = g.c1; j <= g.c2; j++) out.push({ v: rows[i].vals[COLS[j].f], type: COLS[j].type });
+    window.ICBSelStat(out);
   }
   let tabStart = null;  // Tab 으로 옮겨 다니기 시작한 칸 (Enter 때 돌아갈 열)
   const enterDir = document.getElementById('enter-dir');
