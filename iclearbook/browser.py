@@ -73,11 +73,20 @@ def ask_first_time(root=None, ask=True):
     save(found[idx][0], root)
 
 
+def app_args(key, exe, url):
+    """크롬·엣지는 주소줄·탭 없는 단독 창(--app)으로 연다 (사용자 요청 2026-12-29, 직원 작업일지와 같게).
+    파이어폭스는 단독 창이 없어 일반 창."""
+    if key in ("chrome", "edge"):
+        return [exe, "--app=" + url, "--start-maximized"]
+    return [exe, url]
+
+
 def open_url(url, root=None):
-    exe = find(load(root)) if load(root) not in ("", "default") else ""
+    key = load(root)
+    exe = find(key) if key not in ("", "default") else ""
     if exe:
         try:
-            subprocess.Popen([exe, url])
+            subprocess.Popen(app_args(key, exe, url))
             return
         except OSError:
             pass

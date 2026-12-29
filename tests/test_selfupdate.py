@@ -110,7 +110,7 @@ def test_browser_choice_saved_locally(tmp_path, monkeypatch):
     opened = []
     monkeypatch.setattr(br.subprocess, "Popen", lambda args: opened.append(args))
     br.open_url("http://x/", str(tmp_path))
-    assert opened == [[r"C:\\x\\chrome.exe", "http://x/"]]
+    assert opened == [[r"C:\\x\\chrome.exe", "--app=http://x/", "--start-maximized"]]  # 단독 창
 
 
 def test_restart_later_only_on_windows(monkeypatch):
