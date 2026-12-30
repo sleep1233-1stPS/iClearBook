@@ -15,7 +15,7 @@
     return el.value !== el.defaultValue;
   }
   function dirtyForms() {
-    return [...document.querySelectorAll('form[data-unsaved]')].map(f => ({ f: f, n: [...f.elements].filter(changed).length })).filter(x => x.n);
+    return [...document.querySelectorAll('form[data-unsaved]')].map(f => ({ f: f, n: f.dataset.count !== undefined ? +f.dataset.count : [...f.elements].filter(changed).length })).filter(x => x.n);
   }
   window.icbDirtyForms = dirtyForms;
   function paint() {

@@ -1,9 +1,10 @@
 import datetime as dt
+import json
 import os
 import re
 import tempfile
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
 
 from . import CATEGORIES, UNITS
 from . import backup as bk
@@ -12,6 +13,7 @@ from . import docs
 from . import bank as bank_mod
 from . import ledger, mailer, pdf
 from . import presets as pst
+from . import pricegrid as grid
 from . import statements as stm
 from .db import close_db, get_db, get_settings, save_settings
 from .importer import ImportError_, import_worklog
@@ -200,7 +202,38 @@ def client_prices(cid):
                            unmapped=stm.unmapped_order_names(db, cid), rules=stm.order_name_rules(db, cid),
                            all_presets=db.execute("SELECT * FROM presets WHERE client_id = ? AND category != '인쇄' "
                                                   "ORDER BY category, sort_order, id", (cid,)).fetchall(),
-                           CATS=[c for c in CATEGORIES if c != "인쇄"])
+                           CATS=[c for c in CATEGORIES if c != "인쇄"], CATEGORIES=CATEGORIES,
+                           grid=grid.state(db, cid), used_fabrics=grid.used_fabrics(db, cid))
+
+
+@bp.route("/clients/<int:cid>/prices/sheet", methods=["POST"])
+def client_price_sheet(cid):
+    """단가표(시트) 저장. 화면은 data 칸에 표 전체를 JSON 으로 보낸다."""
+    db = get_db()
+    if db.execute("SELECT 1 FROM clients WHERE id = ?", (cid,)).fetchone() is None:
+        return jsonify(ok=False, error="거래처를 찾을 수 없습니다."), 404
+    try:
+        grid.save(db, cid, json.loads(request.form.get("data") or "{}"))
+    except grid.GridError as exc:
+        db.rollback()
+        return jsonify(ok=False, error=str(exc)), 409
+    except (ValueError, TypeError, KeyError, AttributeError):
+        db.rollback()
+        return jsonify(ok=False, error="단가표 내용을 읽을 수 없습니다."), 400
+    db.commit()
+    return jsonify(ok=True)
+
+
+@bp.route("/clients/<int:cid>/prices/draft", methods=["POST"])
+def client_price_draft(cid):
+    """최근 1년 청구 내역으로 만든 단가 초안. 화면의 빈칸에만 채우고, 저장은 사용자가 확인한 뒤 누른다."""
+    try:
+        data = json.loads(request.form.get("data") or "{}")
+        axes = [[{"id": int(a["id"]), "name": str(a["name"]), "keys": str(a.get("keys") or "")} for a in data.get(k) or []]
+                for k in ("fabrics", "specials")]
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return jsonify(ok=False, error="단가표 내용을 읽을 수 없습니다."), 400
+    return jsonify(ok=True, **grid.draft(get_db(), cid, *axes))
 
 
 @bp.route("/clients/<int:cid>/order-names", methods=["POST"])
@@ -541,7 +574,6 @@ def money_new(cid):
 @bp.route("/slips/search")
 def slip_search():
     """이전 전표 불러오기: 기본은 지금 거래처, q 가 있으면 상호로 다른 거래처 전표를 찾는다."""
-    from flask import jsonify
     db = get_db()
     kind = "구매" if request.args.get("kind") == "구매" else "판매"
     q = request.args.get("q", "").strip()
@@ -584,8 +616,8 @@ def slip_search():
 
 
 def _slip_presets(db, cid):
-    rows = db.execute("SELECT name, unit, unit_price, category FROM presets WHERE client_id = ? OR client_id IS NULL "
-                      "ORDER BY client_id IS NULL, sort_order, id", (cid,)).fetchall()
+    rows = grid.variants(db, cid) + db.execute(
+        "SELECT name, unit, unit_price, category FROM presets WHERE client_id IS NULL ORDER BY sort_order, id").fetchall()
     seen, out = set(), []
     for r in rows:
         if r["name"] not in seen:
@@ -1150,9 +1182,18 @@ def statement_detail(sid):
     for l in lines:
         kinds.setdefault(stm.line_kind(l), []).append(l["id"])
     skips = db.execute("SELECT * FROM statement_skips WHERE statement_id = ? ORDER BY id", (sid,)).fetchall()
+    book = grid.load_book(db, st["client_id"])
+    works = {l["item_name"]: l["work_log_id"] for l in lines if l["work_log_id"]}
+    calc_prices = {"": {}}  # 재단 계산기: 작업(품명)마다 그 원단·팀에 맞는 단가
+    for name in [""] + items:
+        w = db.execute("SELECT * FROM work_logs WHERE id = ?", (works[name],)).fetchone() if works.get(name) else None
+        ctx = book.context(w) if w else {"special": [], "fabric": 0}
+        calc_prices[name] = {p["id"]: book.price(p, ctx["special"], ctx["fabric"]) or 0
+                             for c in ("유니폼", "재단", "부속") for p in presets.get(c, [])}
     return render_template("statement_detail.html", st=st, lines=lines, t=stm.totals(lines, st["vat_mode"] or ""),
                            kinds=kinds, line_kind=stm.line_kind, skips=skips,
-                           presets=presets, items=items, amount=stm.line_amount)
+                           presets=presets, items=items, amount=stm.line_amount, calc_prices=calc_prices,
+                           price_opts={p["id"]: book.options(p) for c in presets.values() for p in c})
 
 
 def _editable(st):
@@ -1313,7 +1354,8 @@ def statement_line_add(sid):
         "INSERT INTO statement_lines (statement_id, work_log_id, preset_id, item_name, spec, unit, qty, unit_price, sort_order) "
         "VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)",
         (sid, work["work_log_id"] if work else None, preset["id"] if preset else None, item,
-         preset["name"] if preset else "", preset["unit"] if preset else "", preset["unit_price"] if preset else 0, after + 1),
+         preset["name"] if preset else "", preset["unit"] if preset else "",
+         grid.price_for_work(db, st["client_id"], preset, work["work_log_id"] if work else None) if preset else 0, after + 1),
     )
     db.commit()
     return redirect(url_for("main.statement_detail", sid=sid) + "#lines")
@@ -1338,13 +1380,15 @@ def statement_line_calc(sid):
         qty = float((request.form.get("qty") or "0").replace(",", ""))
     except ValueError:
         qty = 0
-    price = base["unit_price"] + sum(e["unit_price"] for e in extras)
     spec = " + ".join([base["name"]] + [e["name"] for e in extras]) + (f" {qty:g}{base['unit']}" if qty else "")
     item = request.form.get("item_name", "").strip()
     work = db.execute(
         "SELECT work_log_id FROM statement_lines WHERE statement_id = ? AND item_name = ? AND work_log_id IS NOT NULL",
         (sid, item),
     ).fetchone()
+    base_price, *extra_prices = [grid.price_for_work(db, st["client_id"], p, work["work_log_id"] if work else None)
+                                 for p in [base] + extras]
+    price = base_price + sum(extra_prices)
     after = max([l["sort_order"] for l in lines if l["item_name"] == item] or [max([l["sort_order"] for l in lines] or [0])])
     db.execute("UPDATE statement_lines SET sort_order = sort_order + 1 WHERE statement_id = ? AND sort_order > ?", (sid, after))
     db.execute(
@@ -1353,7 +1397,7 @@ def statement_line_calc(sid):
         (sid, work["work_log_id"] if work else None, base["id"], item, spec, base["unit"], qty, price, after + 1),
     )
     db.commit()
-    flash(f"'{spec}' 줄을 넣었습니다. 단가 {price:,}원 (기본 {base['unit_price']:,} + 부속 {price - base['unit_price']:,})")
+    flash(f"'{spec}' 줄을 넣었습니다. 단가 {price:,}원 (기본 {base_price:,} + 부속 {price - base_price:,})")
     return redirect(url_for("main.statement_detail", sid=sid) + "#lines")
 
 

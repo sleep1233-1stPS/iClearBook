@@ -3,10 +3,11 @@
 {% block content %}
 {% set tab = 'prices' %}{% include "_client_tabs.html" %}
 
-<h2 id="presets">단가 프리셋</h2>
-<p class="muted">작업을 명세서로 옮길 때 고르는 품목·단위·단가 묶음입니다.
-  <b>재단</b>에는 부위별 재단비(반팔상의, 하의 등), <b>유니폼</b>에는 세트(반팔세트 = 반팔상의 + 하의, 단가 자동 합산),
-  <b>부속</b>에는 주머니·지퍼처럼 붙으면 더해지는 추가금을 넣어 두세요.</p>
+{% include "_price_sheet.html" %}
+
+<details class="panel old-presets"><summary>세트 구성 정하기 · 다른 거래처 단가 복사해 오기</summary>
+<p class="muted">이름이 '반팔세트'처럼 맞으면 상의와 하의를 저절로 더하므로, 부위가 다른 세트만 여기서 <b>구성</b>을 정하면 됩니다.
+  단가는 위 표와 같은 것이라 어느 쪽에서 고쳐도 됩니다.</p>
 <form method="post" action="{{ url_for('main.preset_copy', cid=client.id) }}" class="filters">
   <select name="source">
     <option value="common">공통 프리셋</option>
@@ -16,6 +17,7 @@
 </form>
 {% set client_id = client.id %}
 {% include "_preset_table.html" %}
+</details>
 
 <h2 id="order-names">발주량 이름 정리</h2>
 <p class="muted">이 거래처 작업일지 발주량에 '이름+숫자'(예: 소_9, 대_1, 반팔세트 4벌)로 적혔는데 아직 단가와 연결되지 않은 이름입니다.

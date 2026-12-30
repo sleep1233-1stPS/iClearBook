@@ -44,7 +44,9 @@
     <td><input form="save" name="spec" value="{{ l.spec }}" {{ 'disabled' if locked }}></td>
     <td><input form="save" name="unit" value="{{ l.unit }}" class="short" list="units" {{ 'disabled' if locked }}></td>
     <td><input form="save" name="qty" value="{{ l.qty | qty if l.qty else '' }}" placeholder="수량" class="num short" {{ 'disabled' if locked }}></td>
-    <td><input form="save" name="unit_price" value="{{ l.unit_price | won }}" class="num mid" {{ 'disabled' if locked }}></td>
+    <td><input form="save" name="unit_price" value="{{ l.unit_price | won }}" class="num mid" {{ 'disabled' if locked }}>
+      {%- if not locked and price_opts.get(l.preset_id) %}<select class="price-pick" title="단가표에 등록한 단가로 바꾸기" aria-label="등록한 단가 고르기" data-nodirty>
+        <option value="">▾</option>{% for n, v in price_opts[l.preset_id] %}<option value="{{ v | won }}">{{ n }} {{ v | won }}원</option>{% endfor %}</select>{% endif %}</td>
     <td class="num">{{ amount(l.qty, l.unit_price) | won }}</td>
     <td class="actions">{% if not locked %}
       <button form="save" name="op" value="up:{{ l.id }}" class="btn small" title="위로" {{ 'disabled' if loop.first }}>↑</button>
@@ -73,6 +75,10 @@
 (function () {
   // 저장·↑↓·+·× 와 뺀 줄 다시 넣기도 화면을 새로 열지 않고 바꿔 끼움
   const save = document.getElementById('save');
+  document.querySelectorAll('.price-pick').forEach(s => s.addEventListener('change', () => {  // 등록한 단가로 바꾸기 (저장은 아래 저장 단추)
+    const i = s.parentElement.querySelector('[name=unit_price]');
+    if (s.value) { i.value = s.value; i.dispatchEvent(new Event('input', { bubbles: true })); } s.value = ''; i.focus();
+  }));
   if (save) save.addEventListener('submit', e => { e.preventDefault(); const b = e.submitter;
     window.icbSoft(save, b && b.name === 'op' ? { op: b.value } : {}); });
   const rs = document.querySelector('.skips form');
@@ -138,7 +144,7 @@
       <select name="item_name">{% for i in items %}<option>{{ i }}</option>{% endfor %}<option value="">(새 품명)</option></select></label>
     <label>세트 / 부위
       <select name="base_id" id="calc-base">
-        {% for p in bases %}<option value="{{ p.id }}" data-price="{{ p.unit_price }}" data-unit="{{ p.unit }}">{{ p.name }} ({{ p.unit }} {{ p.unit_price | won }})</option>{% endfor %}
+        {% for p in bases %}<option value="{{ p.id }}" data-price="{{ p.unit_price }}" data-unit="{{ p.unit }}">{{ p.name }} ({{ p.unit }}{% if p.unit_price %} {{ p.unit_price | won }}{% else %} · 원단별{% endif %})</option>{% endfor %}
       </select></label>
     <label>수량 <input name="qty" class="num short" value="1" id="calc-qty"></label>
   </div>
@@ -155,11 +161,12 @@
 <script>
 (function () {
   const f = document.querySelector('form.calc'); if (!f) return;
-  const fmt = n => Math.round(n).toLocaleString('ko-KR');
+  const fmt = n => Math.round(n).toLocaleString('ko-KR'), prices = {{ calc_prices | tojson }};
   function update() {
     const base = f.querySelector('#calc-base').selectedOptions[0];
-    let price = Number(base.dataset.price);
-    f.querySelectorAll('input[name=extra_id]:checked').forEach(e => price += Number(e.dataset.price));
+    const own = prices[f.querySelector('[name=item_name]').value] || prices[''];  // 그 작업의 원단·팀에 맞는 단가
+    let price = Number(own[base.value]) || 0;
+    f.querySelectorAll('input[name=extra_id]:checked').forEach(e => price += Number(own[e.value]) || 0);
     const qty = Number((f.querySelector('#calc-qty').value || '0').replace(/,/g, '')) || 0;
     f.querySelector('#calc-unit').textContent = base.dataset.unit;
     f.querySelector('#calc-price').textContent = fmt(price);
@@ -179,7 +186,7 @@
   </label>
   <div class="preset-buttons">
     {% for cat in CATEGORIES %}{% for p in presets[cat] %}
-      <button class="btn small" name="preset_id" value="{{ p.id }}">{{ cat }} · {{ p.name }} ({{ p.unit }} {{ p.unit_price | won }})</button>
+      <button class="btn small" name="preset_id" value="{{ p.id }}">{{ cat }} · {{ p.name }} ({{ p.unit }}{% if p.unit_price %} {{ p.unit_price | won }}{% else %} · 원단별{% endif %})</button>
     {% endfor %}{% endfor %}
     <button class="btn small" name="preset_id" value="">빈 줄</button>
   </div>
