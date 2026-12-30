@@ -162,6 +162,7 @@
   function choose(name) {
     const p = byName[name], tr = comboInput.closest('tr');
     comboInput.value = name;
+    delete tr.dataset.guess;
     if (p) { fld(tr, 'unit').value = p.unit; fld(tr, 'unit_price').value = Number(p.unit_price).toLocaleString('ko-KR'); }
     clist.hidden = true; recalc();
     fld(tr, 'qty').focus();
@@ -278,6 +279,7 @@
         if (l.ask) tr.dataset.ask = l.ask;
         const dup = l.dup || (old.has(l.item_name) ? '이 전표에 같은 품명이 이미 있음' : '');
         if (dup) tr.dataset.dup = dup;
+        if (l.guess) tr.dataset.guess = '1';
       }
       tr = tr.nextElementSibling;
     });
@@ -285,7 +287,7 @@
     if (body.children[first]) scrollBox.scrollTop = body.children[first].offsetTop - scrollBox.querySelector('tr').offsetHeight;
   }
   function clearMarks(tr) {
-    ['ask', 'dup', 'room'].forEach(k => delete tr.dataset[k]);
+    ['ask', 'dup', 'room', 'guess'].forEach(k => delete tr.dataset[k]);
     tr.querySelector('[name=item_name]').placeholder = '';
   }
   function drawNote() {
@@ -295,8 +297,8 @@
       + (pasted.service.length ? ` 서비스 ${pasted.service.length}건은 뺐습니다(${esc(pasted.service.join(', '))}).` : '')
       + (pasted.short ? ' 특이사항 칸까지 복사하면 커팅 수량과 원단별 단가도 맞춥니다.' : '')
       + `<button type="button" class="btn small" data-close>닫기</button></div>`
-      + (asks.length ? `<ul>${asks.map(([i, tr]) => `<li><a href="#" data-row="${i}">${i + 1}번 줄</a> ${esc([tr.dataset.dup, tr.dataset.ask].filter(Boolean).join(' / '))}
-          <button type="button" class="btn tiny" data-ok="${i}">확인함</button></li>`).join('')}</ul>` : '')
+      + (asks.length ? `<ul>${asks.map(([i, tr]) => `<li><a href="#" data-row="${i}">${i + 1}번 줄</a> ${tr.dataset.guess ? '<b>단가를 넣지 않고 저장하면 빠집니다.</b> ' : ''}${esc([tr.dataset.dup, tr.dataset.ask].filter(Boolean).join(' / '))}
+          <button type="button" class="btn tiny" data-ok="${i}">${tr.dataset.guess ? '남기기' : '확인함'}</button></li>`).join('')}</ul>` : '')
       + (pasted.others.length ? `<details ${pasted.works ? '' : 'open'}><summary>다른 업체 ${pasted.others.length}곳 ${pasted.others.reduce((n, o) => n + o.n, 0)}건은 넣지 않았습니다</summary>${pasted.others.map((o, i) =>
           `<span class="pn-other">${esc(o.name)} ${o.n}건 <button type="button" class="btn tiny" data-as="${i}" title="이 거래처의 다른 이름이면 누르세요">이 전표에 넣기</button></span>`).join(' ')}</details>` : '');
     note.hidden = false; fitScroll();
@@ -305,11 +307,12 @@
     const d = e.target.dataset;
     if (d.close !== undefined) { note.hidden = true; pasted = null; fitScroll(); }
     if (d.as !== undefined) { e.target.disabled = true; sendWorklog(pasted.text, pasted.others[+d.as].name, e); }
-    if (d.ok !== undefined) { const tr = body.children[+d.ok]; delete tr.dataset.ask; delete tr.dataset.dup; drawNote(); }
+    if (d.ok !== undefined) { const tr = body.children[+d.ok]; clearMarks(tr); drawNote(); }
     if (d.row !== undefined) { e.preventDefault(); const tr = body.children[+d.row]; tr.scrollIntoView({block: 'nearest'}); tr.querySelector('[name=qty]').focus(); }
   });
   body.addEventListener('input', e => {
     const tr = e.target.closest('tr');
+    if (tr.dataset.guess) { delete tr.dataset.guess; drawNote(); }  // 손댄 줄은 저장할 때 빼지 않음
     if (tr.dataset.room && e.target.name !== 'item_name' && e.target.value.trim()) {  // 커팅 빈 줄에 수량을 적으면 품명은 저절로
       const it = tr.querySelector('[name=item_name]'), sp = tr.querySelector('[name=spec]');
       if (!it.value) it.value = tr.dataset.room;
@@ -319,11 +322,20 @@
   });
   body.addEventListener('change', e => {  // 수량·단가를 고친 줄은 확인한 것으로 (겹침 표시는 남김)
     const tr = e.target.closest('tr');
-    if (tr.dataset.ask && e.target.matches('[name=qty],[name=unit_price]')) { delete tr.dataset.ask; drawNote(); }
+    if (!tr.dataset.ask || !e.target.matches('[name=qty],[name=unit_price]')) return;
+    delete tr.dataset.ask;  // 안내를 다시 그리면 화면이 밀려 [저장] 클릭이 빗나가므로 그 줄만 흐리게
+    const a = note.querySelector(`[data-row="${[...body.children].indexOf(tr)}"]`);
+    if (a && !tr.dataset.dup) a.closest('li').classList.add('done');
   });
   document.getElementById('slip').addEventListener('submit', e => {
-    const n = body.querySelectorAll('tr[data-ask], tr[data-dup]').length;
-    if (n && !confirm(`확인할 줄(⚠)이 ${n}개 남아 있습니다. 그대로 저장할까요?`)) e.preventDefault();
+    const n = body.querySelectorAll('tr[data-ask]:not([data-guess]), tr[data-dup]:not([data-guess])').length;
+    if (n && !confirm(`확인할 줄(⚠)이 ${n}개 남아 있습니다. 그대로 저장할까요?`)) { e.preventDefault(); return; }
+    body.querySelectorAll('tr[data-guess]').forEach(tr => {  // 짐작한 줄을 그대로 둔 것: 빼고, 뺀 것을 저장 알림에 적음
+      const v = k => tr.querySelector(`[name=${k}]`).value.trim(), h = document.createElement('input');
+      h.type = 'hidden'; h.name = 'dropped'; h.value = `${v('item_name')} ${v('spec')} ${v('qty')}${v('unit')}`;
+      e.target.appendChild(h);
+      tr.querySelectorAll('input').forEach(i => i.disabled = true);
+    });
   });
 
   body.addEventListener('click', e => {

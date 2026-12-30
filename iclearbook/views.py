@@ -516,6 +516,9 @@ def slip_new(cid):
         db.commit()
         total = stm.totals(lines, vat_mode)["total"]
         flash(f"{kind} 전표를 {'고쳤습니다' if eid else '저장했습니다'}: {memo} {total:,}원")
+        dropped = f.getlist("dropped")  # 작업일지 붙여넣기에서 짐작한 줄 중 단가 없이 남겨 둔 것 (화면에서 뺌)
+        if dropped:
+            flash(f"단가를 넣지 않은 짐작 줄 {len(dropped)}개는 전표에 넣지 않았습니다: " + ", ".join(d[:60] for d in dropped[:10]))
         if f.get("popup"):
             if f.get("then") == "more":
                 return redirect(url_for("main.slip_new", cid=cid, kind=kind, popup=1, dirty=1))

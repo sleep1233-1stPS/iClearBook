@@ -66,10 +66,31 @@ def test_cut_counts(db, order, note, want):
     assert brief(build(db, xl("가나상사", "작업", order, note=note)))[1:] == want
 
 
-def test_total_that_differs_is_asked(db):
+def test_plain_cut_count_is_its_own_line_unless_same_total(db):
     same = build(db, xl("가나상사", "작업", "소_71, 대_1", note="커팅 72세트"))
     differ = build(db, xl("가나상사", "작업", "소_10, 대_10", note="커팅 10"))
-    assert not same["lines"][-1]["ask"] and "수량 확인" in differ["lines"][-1]["ask"]
+    assert brief(same)[1:] == [("소 71장", "71", "장", 500), ("대 1장", "1", "장", 900)]
+    assert brief(differ)[1:] == [("소 10장", "10", "장", 500), ("대 10장", "10", "장", 900), ("커팅", "10", "장", "")]
+    assert not any("확인" in l["ask"] for l in differ["lines"])
+
+
+def test_order_names_missing_from_cut_are_kept(db):
+    r = build(db, xl("가나상사", "작업", "소_10, 대_10", note="커팅 대 8"))
+    assert sorted(brief(r)[1:]) == [("대", "8", "장", 900), ("소 10장", "10", "장", 500)]
+
+
+@pytest.mark.parametrize("note,want", [
+    ("별4종 3012 달디자인 240", [("별4종", "3012", "장", ""), ("달디자인", "240", "장", "")]),
+    ("12/14 별5달5추가", [("별", "5", "장", ""), ("달", "5", "장", "")]),
+    ("12/9 1차 810출고12/16 1,020(불량3별도)", [("커팅", "810", "장", ""), ("커팅", "1020", "장", "")]),
+    ("2번잘림 2컷추가출력", [("커팅", "2", "장", "")]),
+    ("소 7", [("소", "7", "장", "")]),
+    ("채도20", []),
+])
+def test_numbers_without_cut_word_are_guess_lines(db, note, want):
+    r = build(db, xl("가나상사", "작업", note=note))
+    assert brief(r)[1:] == want and all(l["guess"] for l in r["lines"][1:]) and not r["lines"][0]["guess"]
+    assert "프린트 특이사항" in r["lines"][-1]["ask"]
 
 
 def test_bill_basis_and_skip_rule(db):
@@ -116,3 +137,10 @@ def test_endpoint_and_blank_rows_not_saved(db, client):
     client.post("/clients/1/slip", data={"kind": "판매", "date": "2027-01-05", "item_name": ["1/4-A", ""], "spec": ["인쇄", ""],
                                          "qty": ["10", ""], "unit": ["야드", ""], "unit_price": ["3,000", ""]})
     assert db.execute("SELECT COUNT(*) FROM statement_lines").fetchone()[0] == 1
+
+
+def test_dropped_guess_lines_are_reported(db, client):
+    page = client.post("/clients/1/slip", data={"kind": "판매", "date": "2027-01-05", "item_name": "1/4-A", "spec": "인쇄", "qty": "10",
+                                                "unit": "야드", "unit_price": "3,000", "dropped": ["1/4-A 별 5장", "1/4-A 달 5장"]},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "짐작 줄 2개" in page and "1/4-A 달 5장" in page

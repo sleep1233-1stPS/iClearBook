@@ -24,9 +24,10 @@ OFFSETS = {"ledger_status": -5, "work_date": -4, "client_name": -2, "job_name": 
 _NUM = r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
 _NAME = r"([가-힣A-Za-z]+(?:_[가-힣A-Za-z]+)*)"
 # 커팅 뒤의 '대16 소30', '2433', '270set'
-CUT_RE = re.compile(_NAME + r"?\s*[_\-:=]?\s*" + _NUM + r"\s*(세트|set|장|벌|개|컷)?", re.I)
+CUT_RE = re.compile(r"([가-힣A-Za-z]+\d+종|" + _NAME[1:] + r"?\s*[_\-:=]?\s*" + _NUM + r"\s*(세트|set|장|벌|개|컷)?", re.I)
 # 발주량의 '소_9, 대_1'. 장·벌·개가 붙은 것은 guess_lines 가 읽고, 야드·미터는 커팅 수량이 아니다
 ORDER_RE = re.compile(r"([가-힣A-Za-z]+(?:[_ ][가-힣A-Za-z]+)*)" + r"\s*[_\-:=]?\s*" + _NUM + r"(?![\d.,]*\d)(?!\s*(?:장|벌|개|야드|미터|차|번|종|호))", re.I)
+PLAIN_WORDS = {"", "포함", "출고", "추가", "수량", "총", "합계", "잘림", "커팅"}  # 품목 이름이 아닌 말
 BARE_RE = re.compile(r"^\s*" + _NUM + r"\s*(세트|set|장|벌|개)", re.I)
 
 
@@ -118,6 +119,20 @@ class _Prices:
                 "flag": " / ".join([why] * bool(why) + asks), "print": False}
 
 
+def _cut_items(text):
+    """특이사항 글자에서 (이름, 수량, 단위) 읽기. 날짜·차수·길이·색 설정 숫자와 괄호 안은 수량이 아니다."""
+    text = re.sub(r"\([^)]*\)", " ", text)
+    text = re.sub(r"\d{1,2}/\d{1,2}(?!\d)", " ", text)
+    text = re.sub(r"\d+(?:\.\d+)?\s*(?:번|차|회|호|월|일|도|%|야드|미터|cm|mm|pass)", " ", text, flags=re.I)
+    text = re.sub(r"(?:채도|농도|명도|밝기|온도|속도)\s*[_\-:=+]?\s*\d+(?:\.\d+)?", " ", text)
+    out = []
+    for m in CUT_RE.finditer(text):
+        name = "" if (m.group(1) or "") in PLAIN_WORDS else m.group(1)
+        if _n(m.group(2)):
+            out.append((name, _n(m.group(2)), m.group(3)))
+    return out
+
+
 def _work_lines(work, pr, basis):
     note, order = work["print_note"], work["order_qty"]
     cutting = "커팅" in note
@@ -125,45 +140,43 @@ def _work_lines(work, pr, basis):
     if (work["unit"] or "") in ("장", "벌", "개") and work["work_qty"] is not None or basis == "yard":
         return stm.guess_lines(work, pr.presets, basis, pr.rules, pr.book), False
 
-    in_note = []
-    if cutting:
-        tail = re.sub(r"\([^)]*\)", " ", note.split("커팅", 1)[1])
-        in_note = [("" if m.group(1) in (None, "포함") else m.group(1), _n(m.group(2)), m.group(3)) for m in CUT_RE.finditer(tail)]
-    in_order = [(m.group(1), _n(m.group(2)), "") for m in ORDER_RE.finditer(order)]
-    fresh = [x for x in in_order if not pr.known(x[0])] if cutting or not work["has_note"] else []
-
-    if in_note and all(n for n, _, _ in in_note):  # '커팅 특대 357 중 102': 실제 커팅 수량이 발주량보다 우선
-        lines = guess("")
-        cuts = [pr.line(work, n, q, u, f"커팅 수량은 프린트 특이사항 '{note}'에서 읽음" + (f" (발주량 '{order}')" if order else ""))
-                for n, q, u in in_note]
+    in_note = _cut_items(note.split("커팅", 1)[1]) if cutting else []
+    named, plain = [x for x in in_note if x[0]], [x for x in in_note if not x[0]]
+    src = order  # '커팅 특대 357': 같은 이름은 발주량보다 실제 커팅 수량이 우선. 커팅에 없는 이름은 발주량 그대로 남긴다
+    for n, _, _ in named:
+        src = re.sub(r"(?<![가-힣A-Za-z])" + re.escape(n) + r"\s*[_\-:=]?\s*" + _NUM + r"\s*(?:장|벌|개)?(?![\d.])", "", src)
+    spans = [m for m in ORDER_RE.finditer(src) if (cutting or not work["has_note"]) and not pr.known(m.group(1))]
+    rest = src
+    for m in reversed(spans):
+        rest = rest[:m.start()] + rest[m.end():]
+    lines = guess(rest if re.search(r"\d", rest) else "")
+    from_note = f"커팅 수량은 프린트 특이사항 '{note}'에서 읽음" + (f" (발주량 '{order}')" if order else "")
+    bare = BARE_RE.match(order)
+    cuts = [pr.line(work, n, q, u, from_note) for n, q, u in named]
+    cuts += [pr.line(work, m.group(1), _n(m.group(2)), "", f"발주량 '{order}'에서 읽음") for m in spans]
+    in_order = ORDER_RE.findall(src)
+    counted = [l for l in lines if not l.get("print") and l["qty"]] + [c for c in cuts if c]
+    found = bool(counted or cuts) or bool(in_order and all(re.split(r"[_ ]", x[0])[-1] in pr.skips for x in in_order))
+    # '커팅 10'처럼 이름 없는 수량은 따로 한 줄 (그림만 나가는 것과 잘라 나가는 것이 섞인 작업, 사용자 확인 2026-12-30).
+    # 발주량 합과 같으면 이미 나눠 넣은 것과 같은 수량이라 더하지 않는다
+    if plain and (not counted or abs(sum(q for _, q, _ in plain) - sum(l["qty"] for l in counted)) > 0.001):
+        cuts += [pr.line(work, "", q, u or (bare.group(2) if bare else ""), from_note) for _, q, u in plain]
         found = True
-    else:
-        rest = order
-        for m in reversed([m for m in ORDER_RE.finditer(order) if fresh and not pr.known(m.group(1))]):
-            rest = rest[:m.start()] + rest[m.end():]
-        rest = rest if re.search(r"\d", rest) else ""
-        lines = guess(rest)
-        cuts = [pr.line(work, n, q, u, f"발주량 '{order}'에서 읽음") for n, q, u in fresh]
-        found = bool(cuts) or any(not l.get("print") and l["qty"] for l in lines) \
-            or bool(in_order and all(re.split(r"[_ ]", n)[-1] in pr.skips for n, _, _ in in_order))
-        bare = BARE_RE.match(order)
-        if in_note and not found:  # '커팅 2433'
-            cuts = [pr.line(work, n, q, u or (bare.group(2) if bare else ""), f"커팅 수량은 프린트 특이사항 '{note}'에서 읽음"
-                            + (f" (발주량 '{order}')" if order else "")) for n, q, u in in_note]
-            found = True
-        elif in_note:  # 이름은 발주량에, 커팅은 숫자만: 합이 다르면 확인
-            counted = [l for l in lines if not l.get("print")] + [c for c in cuts if c]
-            if counted and abs(sum(q for _, q, _ in in_note) - sum(l["qty"] or 0 for l in counted)) > 0.001:
-                counted[-1]["flag"] = " / ".join(x for x in (counted[-1]["flag"], f"프린트 특이사항은 '{note}'입니다: 수량 확인") if x)
-        elif cutting and not found and bare:  # '100개' + '커팅 포함'
-            cuts = [pr.line(work, "", _n(bare.group(1)), bare.group(2), f"커팅 수량은 발주량 '{order}'에서 읽음")]
-            found = True
+    elif cutting and not found and bare:  # '100개' + '커팅 포함'
+        cuts = [pr.line(work, "", _n(bare.group(1)), bare.group(2), f"커팅 수량은 발주량 '{order}'에서 읽음")]
+        found = True
     cuts = [c for c in cuts if c]
     if cuts and work["work_qty"] is None:  # '작업량이 없어 직접 …' 자리 줄은 필요 없음
         lines = [l for l in lines if l["qty"]]
     lines = stm.apply_basis(lines + cuts, basis)
-    if note and not cutting and re.search(r"\d", note) and lines:
-        lines[-1]["flag"] = " / ".join(x for x in (lines[-1]["flag"], f"프린트 특이사항에 숫자가 있습니다: '{note}'") if x)
+    if note and not cutting and re.search(r"\d", note):
+        maybe = [x for x in (pr.line(work, n, q, u, "") for n, q, u in _cut_items(note)) if x]
+        for x in maybe:  # '커팅' 글자가 없어 짐작한 줄: 단가를 비워 두고, 손대지 않고 저장하면 화면에서 뺀다 (사용자 요청 2026-12-30)
+            x["flag"] = f"프린트 특이사항 '{note}'의 숫자로 짐작한 줄" + (f" (등록 단가 {x['unit_price']:,}원)" if x["unit_price"] else "")
+            x["unit_price"], x["guess"] = 0, True
+        if not maybe and lines:
+            lines[-1]["flag"] = " / ".join(x for x in (lines[-1]["flag"], f"프린트 특이사항에 숫자가 있습니다: '{note}'") if x)
+        lines += maybe
     return lines, cutting and not found
 
 
@@ -200,14 +213,15 @@ def build(db, client, text, as_client="", today=None):
         if pr.book.is_sample(w):
             asks.append("샘플 작업: 청구할지" + (f", {special} 단가인지" if special else "") + " 확인")
         for n, l in enumerate(lines):
-            if l.get("preset_id") and l["unit_price"] and l["flag"] == f"수량 추정: 발주량 '{w['order_qty']}'에서 읽음":
+            if l.get("preset_id") and l["unit_price"] and l["flag"].startswith("수량 추정: 발주량 '") \
+                    and l["flag"].endswith("'에서 읽음"):
                 l["flag"] = ""  # 단가에 등록한 이름 그대로 적힌 '소_9' 는 확인할 것이 없음
             l["flag"] = l["flag"].replace("그냥 확정)", "그냥 저장)")
             qty = l["qty"]
             out.append({"item_name": l["item_name"], "spec": l["spec"], "unit": l["unit"], "unit_price": l["unit_price"] or "",
                         "qty": f"{qty:g}" if qty and qty < 100000 else (qty or ""),
                         "ask": " / ".join((asks if n == 0 else []) + [l["flag"]] * bool(l["flag"])),
-                        "dup": f"{stm.DUP_MARK}: {label}" if label else ""})
+                        "dup": f"{stm.DUP_MARK}: {label}" if label else "", "guess": bool(l.get("guess"))})
         if room:  # 커팅은 있는데 수량을 모름: 빈 줄 하나 (비워 두면 저장되지 않음)
             out.append({"room": w["ledger_name"]})
     return {"worklog": True, "works": len(mine), "lines": out, "service": service,
