@@ -329,6 +329,37 @@ CREATE TABLE IF NOT EXISTS order_names (
     UNIQUE (client_id, name)
 );
 
+-- 거래처 단가표의 칸: 원단(fabric)과 특정 팀·지점샘플 같은 특별 단가(special). keys = 작업일지에서 찾을 글자(쉼표)
+CREATE TABLE IF NOT EXISTS price_axes (
+    id INTEGER PRIMARY KEY,
+    client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    keys TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+-- 품목(presets) x 특별 단가 x 원단의 단가. 0 = 일반 / 모든 원단. 일반·모든 원단 단가는 presets.unit_price
+CREATE TABLE IF NOT EXISTS price_cells (
+    preset_id INTEGER NOT NULL REFERENCES presets(id) ON DELETE CASCADE,
+    special_id INTEGER NOT NULL DEFAULT 0,
+    fabric_id INTEGER NOT NULL DEFAULT 0,
+    price INTEGER NOT NULL,
+    PRIMARY KEY (preset_id, special_id, fabric_id)
+);
+
+-- 인쇄 추가 단가 (필요한 거래처만, 사용자 요청 2026-12-30): 샘플비(sample) / 수량 구간(range, lo 이상 hi 미만)
+CREATE TABLE IF NOT EXISTS print_tiers (
+    id INTEGER PRIMARY KEY,
+    client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    lo REAL NOT NULL DEFAULT 0,
+    hi REAL,                            -- 비우면 lo 이상 전부
+    price INTEGER NOT NULL,             -- 일반
+    under INTEGER,                      -- 언더지 (비우면 일반 + 기본 단가의 언더지 차액)
+    per TEXT NOT NULL DEFAULT ''        -- '' 야드(단위)마다 / job 한 건 금액
+);
+
 CREATE TABLE IF NOT EXISTS name_alias (
     kind TEXT NOT NULL,
     old TEXT NOT NULL,

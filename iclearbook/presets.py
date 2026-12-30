@@ -25,7 +25,7 @@ def copy_presets(db, source_client_id, target_client_id):
     """프리셋과 세트 구성을 다른 업체로 복사. 같은 분류·이름·단위가 이미 있으면 그것을 재사용한다."""
     cond, args = ("client_id IS NULL", ()) if source_client_id is None else ("client_id = ?", (source_client_id,))
     rows = db.execute(f"SELECT * FROM presets WHERE {cond} ORDER BY sort_order, id", args).fetchall()
-    id_map, copied = {}, 0
+    id_map, new_ids, copied = {}, {}, 0
     for r in rows:
         dup = db.execute(
             "SELECT id FROM presets WHERE client_id = ? AND category = ? AND name = ? AND unit = ?",
@@ -38,6 +38,7 @@ def copy_presets(db, source_client_id, target_client_id):
             "INSERT INTO presets (client_id, category, name, unit, unit_price, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
             (target_client_id, r["category"], r["name"], r["unit"], r["unit_price"], r["sort_order"]),
         ).lastrowid
+        new_ids[r["id"]] = id_map[r["id"]]
         copied += 1
     for r in rows:
         new_set = id_map[r["id"]]
@@ -47,5 +48,7 @@ def copy_presets(db, source_client_id, target_client_id):
             if part["part_id"] in id_map:
                 db.execute("INSERT INTO preset_parts (set_id, part_id, qty) VALUES (?, ?, ?)",
                            (new_set, id_map[part["part_id"]], part["qty"]))
+    from .pricegrid import copy_grid
+    copy_grid(db, source_client_id, target_client_id, new_ids)
     recompute_sets(db, target_client_id)
     return copied

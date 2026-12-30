@@ -4,6 +4,8 @@ import datetime as dt
 import difflib
 import re
 
+from .pricegrid import load_book
+
 VAT_RATE = 0.1
 GARMENT_RE = re.compile(r"(\D+?)\s*(\d+(?:\.\d+)?)\s*(장|벌|개)")
 # 발주량 안의 '이름 숫자 단위' 하나 (이름은 띄어쓰기·기호 없는 한 덩어리, 앞의 '샘플' 같은 말은 따로 떨어짐)
@@ -52,30 +54,66 @@ def _client_presets(db, client_id):
 BILL_BASIS = {"": "인쇄(야드)·유니폼(장·벌) 둘 다", "yard": "인쇄(야드)만", "garment": "유니폼(장·벌)만"}
 
 
-def guess_lines(work, presets, basis="", rules=()):
+def _word_before(text, pos):
+    """이름 바로 앞에 띄어 쓴 낱말: '양면 농구상의 7장'의 '양면' (숫자·단위가 붙은 말은 빼고)."""
+    m = re.search(r"(?<![\d.가-힣A-Za-z])([가-힣A-Za-z]+)\s+$", text[:pos])
+    return m.group(1) if m else ""
+
+
+def guess_lines(work, presets, basis="", rules=(), book=None):
     """작업 1건에서 명세서 줄 후보를 만든다.
 
     - 작업량·단위가 있으면: 같은 단위의 '인쇄' 프리셋(없으면 같은 단위 아무 프리셋) 단가로 1줄
     - 발주량에 유니폼/재단 프리셋 이름과 숫자가 있으면 (예: '반팔세트 21벌') 그 프리셋으로 1줄 추가
+    - book(단가표, pricegrid.Book)이 있으면 작업일지의 원단·작업명을 보고 그 칸의 단가를 넣는다
     """
     lines = []
+    ctx = book.context(work) if book else None
+
+    def pick(p):
+        return book.pick(p, ctx) if book else (p["unit_price"], [])
+
+    def add_flag(line, asks):
+        line["flag"] = " / ".join([x for x in [line["flag"]] + asks if x])
+
     item = work["ledger_name"]
     if work["work_qty"] is not None and work["work_qty"] >= 0:
         # 작업량 '-'(0으로 저장) = 수량을 다른 줄에 합쳐 적은 줄. 명세서에서 빼지 않고 칸은 맞춰 넣되 수량은 비워 둔다 (사용자 요청 2026-12-22)
         dash = work["work_qty"] == 0
         unit = work["unit"] or "야드"
         same_unit = [p for p in presets if p["unit"] == unit]
-        preset = next((p for p in same_unit if p["category"] == "인쇄"), None) or (same_unit[0] if same_unit else None)
+        # 특이사항에 '언더지 포함'이면 이름에 '언더'가 든 인쇄 단가를 쓴다
+        notes = " ".join(str(work[k] or "") for k in ("press_note", "print_note") if k in work.keys())
+        under = "언더" in notes
+        prints = [p for p in same_unit if p["category"] == "인쇄"]
+        preset = (next((p for p in prints if ("언더" in p["name"]) == under), None) or (prints[0] if prints else None)
+                  or (same_unit[0] if same_unit else None))
+        value, asks = pick(preset) if preset else (0, [])
+        if under and preset and "언더" not in preset["name"]:
+            asks = asks + ["언더지 작업인데 언더지 인쇄 단가가 없어 일반 단가로 넣음"]
         lines.append({
             "item_name": item,
             "spec": preset["name"] if preset else "인쇄",
             "unit": unit,
             "qty": work["work_qty"],
-            "unit_price": preset["unit_price"] if preset else 0,
+            "unit_price": value or 0,
             "preset_id": preset["id"] if preset else None,
             "flag": ("작업량 '-': 수량을 직접 넣어 주세요 (빈 칸 그대로 두려면 그냥 확정)" if dash else "")
             + ("" if preset else (" / " if dash else "") + f"단가 없음: 이 업체에 '{unit}' 단위 프리셋이 없습니다"),
         })
+        add_flag(lines[-1], asks)
+        # 거래처마다 정한 인쇄 추가 단가: 샘플비 / 수량 구간 (사용자 요청 2026-12-30)
+        tier = book.tier(work["work_qty"], book.is_sample(work)) if book and preset and preset["category"] == "인쇄" and not dash else None
+        if tier:
+            line = lines[-1]
+            line["unit_price"] = book.tier_price(tier, under, unit)
+            line["flag"] = ""
+            if tier["kind"] == "sample":
+                line["spec"] += " 샘플"
+                add_flag(line, ["샘플비로 넣음: 금액 확인"])
+            if tier["per"] == "job":
+                line["spec"] += f" {work['work_qty']:g}{unit}"
+                line["unit"], line["qty"] = "건", 1
     garment_unit = (work["unit"] or "") in ("장", "벌", "개")  # 작업량 자체가 장·벌이면 그 줄이 곧 의류 줄
     for l in lines:
         l["print"] = not garment_unit
@@ -98,32 +136,43 @@ def guess_lines(work, presets, basis="", rules=()):
                              + r"|장|벌|개)?(?![\d.])")
             for m in pat.finditer(left):
                 qty = float(m.group(1))
+                before = _word_before(m.string, m.start())
                 left = left.replace(m.group(0), " ", 1)
                 if p is None:
                     continue  # 청구 안 함으로 정한 이름
+                value, asks = pick(p)
+                if before:
+                    asks = asks + [f"'{before} {nm}'을(를) '{p['name']}' 단가로 넣음(이름이 달라 확인)"]
+                # 단가표로 만들 때, '반팔세트 8벌'처럼 등록한 이름·단위가 그대로 적힌 줄은 확인할 것이 없으므로 표시하지 않는다
+                sure = book and re.search(r"(?:장|벌|개)$", m.group(0).strip()) and re.sub(r"\s+", "", nm) == re.sub(r"\s+", "", p["name"])
                 lines.append({
                     "item_name": item, "spec": f"{p['name']} {qty:g}{p['unit']}", "unit": p["unit"], "qty": qty,
-                    "unit_price": p["unit_price"], "preset_id": p["id"],
-                    "flag": f"수량 추정: 발주량 '{order}'에서 읽음",
+                    "unit_price": value or 0, "preset_id": p["id"],
+                    "flag": "" if sure else f"수량 추정: 발주량 '{order}'에서 읽음",
                 })
+                add_flag(lines[-1], asks)
+                if book:
+                    lines[-1]["sample_ask"] = book.sample_special(p, ctx, work)
         # 2) 등록 안 된 이름은 '반팔상의 1장' 처럼 단위(장·벌·개)가 있을 때 읽는다
         for m in ORDER_ITEM_RE.finditer(left):
             name, qty, unit = m.group(1), float(m.group(2)), m.group(3)
             preset = by_name.get(name) or next((p for k, p in by_name.items() if k.endswith(name) or name.endswith(k)), None)
             left = left.replace(m.group(0), " ", 1)
+            value, asks = pick(preset) if preset else (0, [])
             lines.append({
                 "item_name": item,
                 "spec": f"{name} {qty:g}{unit}",
                 "unit": preset["unit"] if preset else unit,
                 "qty": qty,
-                "unit_price": preset["unit_price"] if preset else 0,
+                "unit_price": value or 0,
                 "preset_id": preset["id"] if preset else None,
                 "flag": f"수량 추정: 발주량 '{order}'에서 읽음"
                 + ("" if preset else f" / 단가 없음: '{name}' 프리셋이 없습니다")
                 + (f" / '{preset['name']}' 단가로 넣음(이름이 달라 확인)" if preset and re.sub(r"\s+", "", preset["name"]) != name else ""),
             })
+            add_flag(lines[-1], asks)
         if re.search(r"\d", left) and len(lines) > n_print:
-            lines[-1]["flag"] += f" / 발주량에 읽지 못한 부분이 있습니다: '{left.strip(' ,/')}'"
+            add_flag(lines[-1], [f"발주량에 읽지 못한 부분이 있습니다: '{left.strip(' ,/')}'"])
         elif lines and re.search(r"[가-힣A-Za-z]\s*[_\-:=]?\s*\d", left):
             # '소_9, 대_1' 처럼 이름+숫자인데 단위도 등록된 단가도 없어 못 읽음 → 말없이 넘기지 않고 알림
             names = sorted(set(re.findall(r"([가-힣A-Za-z]+)\s*[_\-:=]?\s*\d", left)))[:4]
@@ -245,6 +294,7 @@ def generate_for_month(db, month, include_service=False, today=None, only_client
             ).lastrowid
             made += 1
         presets = _client_presets(db, client_id)
+        book = load_book(db, client_id)
         cb = db.execute("SELECT bill_basis FROM clients WHERE id = ?", (client_id,)).fetchone()
         basis = (cb[0] if cb else "") or ""
         rules = order_name_rules(db, client_id)
@@ -252,9 +302,11 @@ def generate_for_month(db, month, include_service=False, today=None, only_client
             "SELECT COALESCE(MAX(sort_order), 0) FROM statement_lines WHERE statement_id = ?", (sid,)
         ).fetchone()[0]
         for w in items:
-            for line in guess_lines(w, presets, basis, rules):
-                if "sample" in w.keys() and w["sample"]:
-                    line["flag"] = ("샘플·테스트 작업: 청구할지 확인 / " + (line["flag"] or "")).rstrip(" /")
+            for line in guess_lines(w, presets, basis, rules, book):
+                ask = line.get("sample_ask")  # 그냥 '샘플'이라고만 적힌 작업: 지점샘플 단가인지 확인 (사용자 결정 2026-12-30)
+                if ("sample" in w.keys() and w["sample"]) or ask:
+                    what = " · ".join((["청구할지"] if w["sample"] else []) + ([f"{ask} 단가인지"] if ask else []))
+                    line["flag"] = (f"샘플·테스트 작업: {what} 확인 / " + (line["flag"] or "")).rstrip(" /")
                 order += 1
                 db.execute(
                     """INSERT INTO statement_lines
