@@ -60,6 +60,20 @@ def _word_before(text, pos):
     return m.group(1) if m else ""
 
 
+def apply_basis(lines, basis):
+    """거래처 청구 기준(인쇄만/유니폼만)에 맞는 줄만 남긴다."""
+    if basis in ("yard", "garment") and lines:
+        is_print = [bool(l.get("print")) for l in lines]
+        kept = [l for l, pr in zip(lines, is_print) if pr == (basis == "yard")]
+        if not kept:  # 청구 기준에 맞는 수량이 없는 작업도 말없이 빠지지 않게
+            want = "인쇄(야드)" if basis == "yard" else "유니폼(장·벌)"
+            l = dict(lines[0])
+            l["flag"] = (f"이 거래처 청구 기준은 {want}인데 그 수량이 없어 다른 줄을 넣었습니다 / " + (l["flag"] or "")).rstrip(" /")
+            kept = [l]
+        lines = kept
+    return lines
+
+
 def guess_lines(work, presets, basis="", rules=(), book=None):
     """작업 1건에서 명세서 줄 후보를 만든다.
 
@@ -179,15 +193,7 @@ def guess_lines(work, presets, basis="", rules=(), book=None):
             lines[-1]["flag"] = (lines[-1]["flag"] + " / " if lines[-1]["flag"] else "") + (
                 f"발주량 '{order}'의 수량을 따로 읽지 못했습니다 (거래처 단가에 "
                 + "·".join(f"'{n}'" for n in names) + " 를 등록하면 따로 줄이 생깁니다)")
-    if basis in ("yard", "garment") and lines:
-        is_print = [bool(l.get("print")) for l in lines]
-        kept = [l for l, pr in zip(lines, is_print) if pr == (basis == "yard")]
-        if not kept:  # 청구 기준에 맞는 수량이 없는 작업도 말없이 빠지지 않게
-            want = "인쇄(야드)" if basis == "yard" else "유니폼(장·벌)"
-            l = dict(lines[0])
-            l["flag"] = (f"이 거래처 청구 기준은 {want}인데 그 수량이 없어 다른 줄을 넣었습니다 / " + (l["flag"] or "")).rstrip(" /")
-            kept = [l]
-        lines = kept
+    lines = apply_basis(lines, basis)
     if not lines:
         lines.append({
             "item_name": item, "spec": "", "unit": work["unit"] or "", "qty": 0, "unit_price": 0,
@@ -352,9 +358,10 @@ def _similar(a, b):
     return bool(a and b) and (a in b or b in a or difflib.SequenceMatcher(None, a, b).ratio() >= 0.75)
 
 
-def issued_items(db, client_id, month, exclude_sid=None):
+def issued_items(db, client_id, month, exclude_sid=None, waiting=False):
     """이 거래처에 이미 발행한 품목들: 판매박사 판매 전표, 판매 입력·확정 명세서(작업일지와 연결 안 된 줄 포함).
-    [(날짜 'M/D', 이름, 설명)]. 그 달 ~ 다음 달 말 전표까지 본다 (12월 작업을 1월 전표로 끊은 경우)."""
+    [(날짜 'M/D', 이름, 설명)]. 그 달 ~ 다음 달 말 전표까지 본다 (12월 작업을 1월 전표로 끊은 경우).
+    waiting=True 면 발행 대기 명세서에 들어간 작업일지 줄도 (손으로 넣는 전표와 견줄 때)."""
     start, end = month_range(month)
     y, m = int(month[:4]), int(month[5:7])
     nxt = f"{y + (m == 12)}-{1 if m == 12 else m + 1:02d}"
@@ -373,7 +380,7 @@ def issued_items(db, client_id, month, exclude_sid=None):
                         "AND s.issue_date BETWEEN ? AND ?", (client_id, start, end2)):
         if r["sid"] == exclude_sid and (r["work_log_id"] or r["ship_key"]):
             continue  # 같은 명세서 안의 작업일지 줄끼리는 비교하지 않음 (같은 날 같은 작업 여러 건일 수 있음)
-        if r["sid"] != exclude_sid and r["status"] == "대기" and r["work_log_id"]:
+        if not waiting and r["sid"] != exclude_sid and r["status"] == "대기" and r["work_log_id"]:
             continue  # 다른 대기 명세서의 작업일지 줄은 이미 '작업으로' 걸러짐
         d, n = _split_name(r["item_name"])
         what = "확정 명세서" if r["status"] == "확정" else "이 명세서에 직접 넣은 줄" if r["sid"] == exclude_sid else "대기 명세서"

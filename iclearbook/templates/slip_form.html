@@ -13,6 +13,8 @@
   위쪽 <b>빠른 입력</b> 줄에 품명·규격·수량·단위·단가를 적고 <b>Enter</b>(또는 [추가])를 누르면 아래 목록에 한 줄씩 들어갑니다.
   규격 칸의 ▾ 를 누르거나 글자를 치면 단가 프리셋 목록이 나오고, 고르면 단위·단가가 채워집니다.
   엑셀에서 여러 칸을 복사해 아래 목록에 붙여 넣으면 칸·줄을 나눠 <b>품명 → 규격 → 수량 → 단위 → 단가</b> 순서로 들어갑니다(서식은 무시).
+  {% if kind == '판매' %}<br><b>작업일지 엑셀</b>에서 줄을 통째로(No. 또는 업체 칸부터 특이사항까지) 복사해 이 창에 붙여 넣으면 이 거래처 줄만 골라 품명·수량·단위·단가와 커팅 수량을 채웁니다.
+  ⚠ 줄은 짐작했거나 단가가 없는 줄이니 확인하세요. 줄 오른쪽 <b>＋</b> 를 누르면 그 아래에 빈 줄이 생기고, 빈 줄은 저장되지 않습니다.{% endif %}
 </details>
 {% if edit and edit.pb %}<p class="muted small">판매박사에서 가져온 전표입니다. 여기서 고친 내용은 판매박사 백업을 다시 가져와도 유지됩니다(판매박사 쪽은 바뀌지 않습니다).</p>{% endif %}
 <form method="post" id="slip">
@@ -39,6 +41,7 @@
       <td><button type="button" class="btn primary" id="q-add" title="Enter 를 눌러도 추가됩니다">추가 ↵</button></td>
     </tr></tbody>
   </table>
+  <div class="paste-note" id="paste-note" hidden></div>
   <div class="slip-scroll" id="slip-scroll">
   <table class="grid slip-lines">
     <tr><th>No</th><th>품명</th><th>규격</th><th class="num">수량</th><th>단위</th><th class="num">단가</th><th class="num">금액</th><th></th></tr>
@@ -52,7 +55,7 @@
       <td><input name="unit" list="unit-list" class="w-unit"></td>
       <td><input name="unit_price" class="num w-num" inputmode="numeric"></td>
       <td class="num amt"></td>
-      <td><button type="button" class="btn small del" title="줄 비우기">✕</button></td>
+      <td class="row-btns"><button type="button" class="btn small ins" title="아래에 빈 줄 끼우기">＋</button><button type="button" class="btn small del" title="줄 비우기">✕</button></td>
     </tr>
     {% endfor %}
     </tbody>
@@ -207,6 +210,10 @@
   const COLS = ['item_name', 'spec', 'qty', 'unit', 'unit_price'];
   body.addEventListener('paste', e => {
     const text = (e.clipboardData || window.clipboardData).getData('text');
+    if (isWorklog(text)) return;  // 아래 document 쪽에서 처리
+    pasteCells(e, text);
+  });
+  function pasteCells(e, text) {
     if (!text || !/[\t\n]/.test(text.replace(/\r?\n$/, ''))) return;  // 한 칸짜리는 그냥 붙여넣기 (서식은 원래 무시됨)
     const start = COLS.indexOf(e.target.name);
     if (start < 0) return;
@@ -227,19 +234,118 @@
       });
     });
     recalc();
+  }
+
+  // ----- 작업일지 엑셀 줄 붙여넣기: 창 어디에 붙여도 이 거래처 줄만 품목 줄로 (서버 slip_paste.py) -----
+  const note = document.getElementById('paste-note');
+  const pasteUrl = {{ url_for('main.slip_paste_worklog', cid=client.id) | tojson }};
+  let pasted = null;  // 마지막 결과 (안내 줄 다시 그리기용)
+  function isWorklog(text) {
+    return {{ (kind == '판매') | tojson }} && /\t/.test(text || '') && /(^|\t)\d{1,2}\/\d{1,2}-/m.test(text);
+  }
+  document.addEventListener('paste', e => {
+    const text = (e.clipboardData || window.clipboardData).getData('text');
+    if (!isWorklog(text)) return;
+    e.preventDefault();
+    sendWorklog(text, '', e);
+  });
+  async function sendWorklog(text, asClient, e) {
+    let r;
+    try {
+      const res = await fetch(pasteUrl, {method: 'POST', body: new URLSearchParams({text, as_client: asClient})});
+      if (!res.ok) throw new Error(res.status);
+      r = await res.json();
+    } catch (err) {
+      note.hidden = false; note.textContent = '붙여넣은 내용을 읽지 못했습니다. 프로그램이 켜져 있는지 확인하고 다시 붙여 넣어 주세요.';
+      fitScroll(); return;
+    }
+    if (!r.worklog) { if (body.contains(e.target)) pasteCells({target: e.target, preventDefault() {}}, text); return; }
+    if (asClient && pasted) r.others = pasted.others.filter(o => o.name !== asClient);
+    pasted = {...r, text};
+    const old = new Set([...body.querySelectorAll('[name=item_name]')].map(i => i.value.trim()).filter(Boolean));
+    const filled = [...body.querySelectorAll('tr')].filter(tr => tr.dataset.room || [...tr.querySelectorAll('input')].some(i => i.value.trim()));
+    let tr = filled.length ? filled[filled.length - 1].nextElementSibling : body.firstElementChild;
+    const first = body.children.length && tr ? [...body.children].indexOf(tr) : body.children.length;
+    r.lines.forEach(l => {
+      if (!tr) { document.getElementById('add-row').click(); tr = body.lastElementChild; }
+      clearMarks(tr);
+      if (l.room) {
+        tr.dataset.room = l.room;
+        tr.querySelector('[name=item_name]').placeholder = '커팅 수량 넣는 줄 (비워 두면 저장 안 됨)';
+      } else {
+        ['item_name', 'spec', 'qty', 'unit'].forEach(k => { tr.querySelector(`[name=${k}]`).value = l[k]; });
+        tr.querySelector('[name=unit_price]').value = l.unit_price ? fmt(l.unit_price) : '';
+        if (l.ask) tr.dataset.ask = l.ask;
+        const dup = l.dup || (old.has(l.item_name) ? '이 전표에 같은 품명이 이미 있음' : '');
+        if (dup) tr.dataset.dup = dup;
+      }
+      tr = tr.nextElementSibling;
+    });
+    recalc(); drawNote();
+    if (body.children[first]) scrollBox.scrollTop = body.children[first].offsetTop - scrollBox.querySelector('tr').offsetHeight;
+  }
+  function clearMarks(tr) {
+    ['ask', 'dup', 'room'].forEach(k => delete tr.dataset[k]);
+    tr.querySelector('[name=item_name]').placeholder = '';
+  }
+  function drawNote() {
+    if (!pasted) return;
+    const asks = [...body.querySelectorAll('tr')].map((tr, i) => [i, tr]).filter(([, tr]) => tr.dataset.ask || tr.dataset.dup);
+    note.innerHTML = `<div class="pn-head"><b>작업일지에서 ${pasted.works}건을 넣었습니다.</b>`
+      + (pasted.service.length ? ` 서비스 ${pasted.service.length}건은 뺐습니다(${esc(pasted.service.join(', '))}).` : '')
+      + (pasted.short ? ' 특이사항 칸까지 복사하면 커팅 수량과 원단별 단가도 맞춥니다.' : '')
+      + `<button type="button" class="btn small" data-close>닫기</button></div>`
+      + (asks.length ? `<ul>${asks.map(([i, tr]) => `<li><a href="#" data-row="${i}">${i + 1}번 줄</a> ${esc([tr.dataset.dup, tr.dataset.ask].filter(Boolean).join(' / '))}
+          <button type="button" class="btn tiny" data-ok="${i}">확인함</button></li>`).join('')}</ul>` : '')
+      + (pasted.others.length ? `<details ${pasted.works ? '' : 'open'}><summary>다른 업체 ${pasted.others.length}곳 ${pasted.others.reduce((n, o) => n + o.n, 0)}건은 넣지 않았습니다</summary>${pasted.others.map((o, i) =>
+          `<span class="pn-other">${esc(o.name)} ${o.n}건 <button type="button" class="btn tiny" data-as="${i}" title="이 거래처의 다른 이름이면 누르세요">이 전표에 넣기</button></span>`).join(' ')}</details>` : '');
+    note.hidden = false; fitScroll();
+  }
+  note.addEventListener('click', e => {
+    const d = e.target.dataset;
+    if (d.close !== undefined) { note.hidden = true; pasted = null; fitScroll(); }
+    if (d.as !== undefined) { e.target.disabled = true; sendWorklog(pasted.text, pasted.others[+d.as].name, e); }
+    if (d.ok !== undefined) { const tr = body.children[+d.ok]; delete tr.dataset.ask; delete tr.dataset.dup; drawNote(); }
+    if (d.row !== undefined) { e.preventDefault(); const tr = body.children[+d.row]; tr.scrollIntoView({block: 'nearest'}); tr.querySelector('[name=qty]').focus(); }
+  });
+  body.addEventListener('input', e => {
+    const tr = e.target.closest('tr');
+    if (tr.dataset.room && e.target.name !== 'item_name' && e.target.value.trim()) {  // 커팅 빈 줄에 수량을 적으면 품명은 저절로
+      const it = tr.querySelector('[name=item_name]'), sp = tr.querySelector('[name=spec]');
+      if (!it.value) it.value = tr.dataset.room;
+      if (!sp.value && e.target !== sp) sp.value = '커팅';
+      clearMarks(tr);
+    }
+  });
+  body.addEventListener('change', e => {  // 수량·단가를 고친 줄은 확인한 것으로 (겹침 표시는 남김)
+    const tr = e.target.closest('tr');
+    if (tr.dataset.ask && e.target.matches('[name=qty],[name=unit_price]')) { delete tr.dataset.ask; drawNote(); }
+  });
+  document.getElementById('slip').addEventListener('submit', e => {
+    const n = body.querySelectorAll('tr[data-ask], tr[data-dup]').length;
+    if (n && !confirm(`확인할 줄(⚠)이 ${n}개 남아 있습니다. 그대로 저장할까요?`)) e.preventDefault();
   });
 
   body.addEventListener('click', e => {
     if (e.target.matches('.combo-btn')) { const inp = e.target.previousElementSibling; inp.focus(); openCombo(inp, true); return; }
+    if (e.target.matches('.ins')) {
+      const tr = e.target.closest('tr'), add = blankRow();
+      tr.after(add); recalc(); drawNote(); add.querySelector('[name=item_name]').focus(); return;
+    }
     if (!e.target.matches('.del')) return;
-    e.target.closest('tr').querySelectorAll('input').forEach(i => i.value = ''); recalc();
+    const row = e.target.closest('tr');
+    row.querySelectorAll('input').forEach(i => i.value = ''); clearMarks(row); recalc(); drawNote();
   });
   document.getElementById('add-row').addEventListener('click', () => {
+    body.appendChild(blankRow()); recalc();
+  });
+  function blankRow() {
     const tr = body.querySelector('tr').cloneNode(true);
     tr.querySelectorAll('input').forEach(i => i.value = '');
     tr.querySelector('.amt').textContent = '';
-    body.appendChild(tr); recalc();
-  });
+    tr.classList.remove('just-added'); clearMarks(tr);
+    return tr;
+  }
   document.getElementById('vat_mode').addEventListener('change', recalc);
   recalc();
 
@@ -291,6 +397,7 @@
     while (body.children.length < lines.length) document.getElementById('add-row').click();
     body.querySelectorAll('tr').forEach((tr, n) => {
       const l = lines[n] || {};
+      clearMarks(tr);
       const price = String(l.unit_price ?? '').replace(/,/g, '');
       tr.querySelector('[name=item_name]').value = l.item_name || '';
       tr.querySelector('[name=spec]').value = l.spec || '';
