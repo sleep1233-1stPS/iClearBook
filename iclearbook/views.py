@@ -14,6 +14,7 @@ from . import bank as bank_mod
 from . import ledger, mailer, pdf
 from . import presets as pst
 from . import pricegrid as grid
+from . import slip_paste
 from . import statements as stm
 from .db import close_db, get_db, get_settings, save_settings
 from .importer import ImportError_, import_worklog
@@ -541,6 +542,16 @@ def slip_new(cid):
     return render_template("slip_form.html", client=client, kind=kind, form=form, presets=_slip_presets(db, cid),
                            today_iso=dt.date.today().isoformat(), popup=bool(request.args.get("popup")),
                            dirty=bool(request.args.get("dirty")), init_lines=init_lines, edit=edit)
+
+
+@bp.route("/clients/<int:cid>/slip/paste", methods=["POST"])
+def slip_paste_worklog(cid):
+    """작업일지 엑셀에서 복사한 줄 → 판매 입력 줄 (저장하지 않고 화면에 채울 내용만)."""
+    db = get_db()
+    client = db.execute("SELECT * FROM clients WHERE id = ?", (cid,)).fetchone()
+    if client is None:
+        return jsonify({"worklog": False}), 404
+    return jsonify(slip_paste.build(db, client, request.form.get("text", ""), request.form.get("as_client", "")))
 
 
 @bp.route("/clients/<int:cid>/money")

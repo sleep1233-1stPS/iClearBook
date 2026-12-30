@@ -817,3 +817,11 @@ table.cf-head td.lst.cur::after { display: none !important; }
 .old-presets { margin-top: 24px; }
 .grid.lines input[name=unit_price] { width: 100px; }
 .price-pick { width: 26px; padding: 5px 2px; margin-left: 2px; vertical-align: top; }
+/* 판매 입력: 작업일지 엑셀 붙여넣기 안내 (2026-12-30) */
+.paste-note { background: #fffaf0; border: 1px solid #ecd9a8; border-radius: 6px; padding: 8px 12px; margin: 6px 0; font-size: 13px; max-height: 150px; overflow-y: auto; }
+.paste-note ul { margin: 4px 0 0; padding-left: 18px; } .paste-note li { margin: 2px 0; }
+.paste-note .pn-head .btn { float: right; } .paste-note .pn-other { white-space: nowrap; margin-right: 10px; }
+.slip-lines tr[data-ask] td, .slip-lines tr[data-dup] td { background: #fff7d6; }
+.slip-lines tr[data-ask] .no::after, .slip-lines tr[data-dup] .no::after { content: " ⚠"; color: #b45309; }
+.slip-lines tr[data-room] td { background: #f1f6ff; }
+.slip-lines .row-btns { white-space: nowrap; } .slip-lines .ins { margin-right: 4px; }
