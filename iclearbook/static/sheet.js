@@ -4,7 +4,7 @@
   const OPTS = DATA.opts, SEP = '|';
   let PENDING = new Set(DATA.pending);
   // 디자인 파트(틀 고정) | 프린트 파트(프린트 특이사항을 앞으로) | 프레스 파트
-  const DEFAULT_COLS = [
+  const OUR_COLS = [
     { f: 'source_no', label: 'No.', ro: true, w: 44 },
     { f: 'folder', label: '작업 폴더', w: 150, part: 'f' },  // 사용자 요청: 왼쪽 끝 (오른쪽 끝은 잘 안 감)
     { f: 'work_date', label: '일자', type: 'date', w: 96, part: 'd' },
@@ -30,12 +30,22 @@
     { f: 'note', label: '특이사항', w: 140, part: 's' },
     { f: 'sample', label: '샘플', type: 'flag', w: 50, part: 's' },
   ];
+  // 새로 만든 양식(작업일지 설정 › 양식 만들기)이 있으면 그 열 이름·순서대로. 품명까지는 틀 고정
+  const FORM = DATA.form;
+  const DEFAULT_COLS = !FORM ? OUR_COLS : (() => {
+    const by = {}; OUR_COLS.forEach(c => { by[c.f] = c; });
+    const last = Math.max(...['work_date', 'client_name', 'job_name'].map(f => FORM.cols.findIndex(c => c.f === f)));
+    return [by.source_no].concat(FORM.cols.map((c, i) => {
+      const type = { num: 'num', item: 'num', date: 'date' }[c.type];
+      return Object.assign({ w: type ? 80 : 120 }, by[c.f], type ? { type } : {}, { f: c.f, label: c.label, part: i <= last && last < 6 ? 'd' : 's' });
+    }));
+  })();
   // 열 순서·너비·줄 높이는 PC마다 기억한다 (사용자 요청: 적응 기간엔 예전 엑셀 모양으로, 나중에 '원래대로')
-  const LAYOUT_KEY = 'sheet-layout';
+  const LAYOUT_KEY = FORM ? 'sheet-layout-form' : 'sheet-layout';
   let LAYOUT = {};
   try { LAYOUT = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') || {}; } catch (e) { LAYOUT = {}; }
   // 열 순서·너비·줄 높이는 서버에 적어 두고 모든 PC가 같이 쓴다 (사용자 요청 2026-12-22). 서버에 아직 없으면 이 PC에 기억한 모양
-  if (DATA.layout && Object.keys(DATA.layout).length) LAYOUT = DATA.layout;
+  if (DATA.layout && (FORM || Object.keys(DATA.layout).length)) LAYOUT = DATA.layout;
   const saveLayout = () => {
     localStorage.setItem(LAYOUT_KEY, JSON.stringify(LAYOUT));
     if (DATA.layoutUrl) fetch(DATA.layoutUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(LAYOUT), keepalive: true }).catch(() => {});
@@ -52,7 +62,7 @@
   const EDIT = COLS.filter(c => !c.ro).map(c => c.f);
   // 파트 머리(디자인·프린트·프레스): 같은 파트가 이어진 칸끼리 묶는다 (열을 옮기면 나뉠 수 있음)
   const partKey = c => (c.part === 'd' || c.part === 'p' || c.part === 's') ? c.part : '';
-  const PART_TITLE = { '': '', d: '디자인 파트', p: '프린트 파트', s: '프레스 파트' }, PART_CLS = { '': 'part0', d: 'part1', p: 'part2', s: 'part3' };
+  const PART_TITLE = FORM ? { '': '', d: '', p: '', s: '' } : { '': '', d: '디자인 파트', p: '프린트 파트', s: '프레스 파트' }, PART_CLS = { '': 'part0', d: 'part1', p: 'part2', s: 'part3' };
   const parts = [];
   COLS.forEach((c, i) => { const k = partKey(c), g = parts[parts.length - 1]; if (g && g.k === k) g.n++; else parts.push({ k, start: i, n: 1 }); });
   // 틀 고정 = 맨 앞부터 이어진 No.·작업 폴더·디자인 파트 칸
@@ -371,7 +381,7 @@
   }
 
   function setVal(r, ci, value, noDefaults, keepFx) {
-    if (r.locked || COLS[ci].ro) return;
+    if (!COLS[ci] || r.locked || COLS[ci].ro) return;  // 양식에 없는 칸이면 아무것도 안 함
     const c = COLS[ci];
     if (c.type === 'flag') value = /^(1|o|y|v|✓|√|샘플|서비스|테스트|예|true)$/i.test(String(value).trim()) ? '샘플' : '';
     const wasBlank = !r.id && isBlank(r);
@@ -880,7 +890,7 @@
       });
       r.inputs.forEach(i => { if (i.parentElement.classList.contains('err')) hard++; if (i.parentElement.classList.contains('bad')) bad++; });
     });
-    if (hard) { say(`빨간 칸 ${hard}개를 고쳐 주세요 (일자·업체·작업명은 꼭 넣어야 하고, 날짜·작업량 형식 확인).`, 'warn'); return; }
+    if (hard) { say(`빨간 칸 ${hard}개를 고쳐 주세요 (${['work_date', 'client_name', 'job_name'].map(f => COLS[colIdx(f)].label).join('·')}은 꼭 넣어야 하고, 날짜·숫자 형식 확인).`, 'warn'); return; }
     if (bad && !force) { document.getElementById('bad-n').textContent = bad; confirmBar.hidden = false; fit(); return; }
     confirmBar.hidden = true; fit();
     say('저장 중…');
@@ -965,7 +975,7 @@
   }
   const cdlg = document.getElementById('conflict'), clist = document.getElementById('conflict-list');
   let openClashes = [];
-  const colName = f => { const c = COLS[colIdx(f)]; return c.label + (c.label === '작성자' || c.label === '호기' ? (c.part === 'd' ? ' (디자인)' : c.part === 'p' ? ' (프린트)' : ' (프레스)') : ''); };
+  const colName = f => { const c = COLS[colIdx(f)]; return c.label + (!FORM && (c.label === '작성자' || c.label === '호기') ? (c.part === 'd' ? ' (디자인)' : c.part === 'p' ? ' (프린트)' : ' (프레스)') : ''); };
   function showConflicts(ask) {
     openClashes = ask.map(c => ({ ...c, done: false }));
     clist.innerHTML = '';
@@ -1142,9 +1152,9 @@
   const FG_COLORS = [['', '기본'], ['#d00000', '빨강'], ['#1f4fd1', '파랑'], ['#138a36', '초록'], ['#d96b00', '주황'],
     ['#7b2fbf', '보라'], ['#8a8a8a', '회색']];
   const MENU = [
-    ['샘플·테스트로 표시', '', () => setSample(true)],
+    ...(colIdx('sample') < 0 ? [] : [['샘플·테스트로 표시', '', () => setSample(true)],
     ['샘플 표시 지우기', '', () => setSample(false)],
-    null,
+    null]),
     ['복사', 'Ctrl+C', () => document.execCommand('copy')],
     ['잘라내기', 'Ctrl+X', () => document.execCommand('cut')],
     ['붙여넣기', 'Ctrl+V', async () => {

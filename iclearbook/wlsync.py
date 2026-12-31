@@ -11,6 +11,7 @@ import datetime as dt
 import os
 import sqlite3
 
+from . import sheetform
 from . import worklog as wlg
 
 DB_FILE = "iClearBook_작업일지.db"
@@ -142,6 +143,7 @@ def mirror_shipping(db, folder):
     if src is None:
         return None
     try:
+        sheetform.mirror(db, src)
         return shipping.mirror_from(db, src)
     finally:
         src.close()
@@ -266,7 +268,7 @@ def apply(db, diff, who="관리자"):
 
 def seed_folder(db, folder):
     """처음 연결할 때 한 번: 직원·거래처 이름과 관리자 PC에서 이미 쓴 작업일지를 폴더 파일로 옮긴다. 옮긴 작업 건수."""
-    from .db import init_db
+    from .db import get_settings, init_db
     ensure_table(db)
     path = db_path(folder)
     init_db(path)
@@ -276,6 +278,9 @@ def seed_folder(db, folder):
         for (n,) in db.execute("SELECT name FROM employees WHERE COALESCE(leave_date, '') = ''"):
             if n not in have_emp:
                 dst.execute("INSERT INTO employees (name) VALUES (?)", (n,))  # 이름만 (급여·연락처 등은 옮기지 않음)
+        form = get_settings(db).get(sheetform.KEY)
+        if form:  # 새로 만든 양식도 함께 (폴더에 이미 있으면 그대로)
+            dst.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (sheetform.KEY, form))
         have_cli = {r[0] for r in dst.execute("SELECT name FROM clients")}
         for (n,) in db.execute("SELECT name FROM clients"):
             if n not in have_cli:

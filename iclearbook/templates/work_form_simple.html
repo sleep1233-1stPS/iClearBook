@@ -1,0 +1,50 @@
+{# 한 건씩 입력: 새로 만든 양식(sheetform)의 열 순서대로 #}
+{% extends "work_base.html" %}
+{% block title %}{{ w.job_name or '새 작업' }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>{% if wid %}작업 {% if w.source_no %}No.{{ w.source_no }}{% endif %} <span class="muted small">{{ w.ledger_name }}</span>{% else %}새 작업{% endif %}</h1>
+  <a class="btn" href="{{ url_for('work.index', month=(w.work_date or today)[:7]) }}">목록으로</a>
+</div>
+{% if readonly %}<div class="flash error">{{ readonly }}</div>{% endif %}
+{% if conflict %}<div class="flash error">{{ conflict }}</div>{% endif %}
+{% set lists = {'client_name': clients, 'writer': employees, 'print_writer': employees, 'unit': opts.unit, 'fabric': opts.fabric,
+                'equipment': opts.equipment, 'press_machine': opts.press_machine} %}
+<form method="post" autocomplete="off">
+  <input type="hidden" name="updated_at" value="{{ w.updated_at or '' }}">
+  {% if conflict %}<input type="hidden" name="force" value="1">{% endif %}
+  <fieldset class="panel work-part" {{ 'disabled' if readonly }}>
+    <div class="work-grid">
+    {% for c in form.cols %}{% set v = w[c.f] if w[c.f] is not none else '' %}
+      {% if c.f == 'sample' %}
+      <label class="check-line"><input type="checkbox" name="sample" value="1" {{ 'checked' if v }}> {{ c.label }}</label>
+      {% else %}
+      <label class="{{ 'span2' if c.f in ('client_name', 'job_name', 'order_qty', 'note', 'folder') }}">{{ c.label }}{{ ' *' if c.f in ('work_date', 'client_name', 'job_name') }}
+        {% if c.f in ('work_date', 'print_done', 'press_done') or c.type == 'date' %}<input type="date" name="{{ c.f }}" value="{{ v }}" {{ 'required' if c.f == 'work_date' }}>
+        {% elif c.f == 'work_qty' %}<input name="work_qty" inputmode="decimal" value="{{ '-' if v == 0 else (v | qty if v != '' else '') }}">
+        {% else %}<input name="{{ c.f }}" value="{{ v }}" {{ 'inputmode=decimal' if c.type in ('num', 'item') }} {{ 'required' if c.f in ('client_name', 'job_name') }} {% if lists[c.f] %}list="l-{{ c.f }}"{% endif %}>{% endif %}
+      </label>
+      {% if lists[c.f] %}<datalist id="l-{{ c.f }}">{% for x in lists[c.f] %}<option value="{{ x }}">{% endfor %}</datalist>{% endif %}
+      {% endif %}
+    {% endfor %}
+    </div>
+  </fieldset>
+  {% if not readonly %}
+  <div class="form-actions">
+    <button class="btn primary">저장</button>
+    {% if not wid %}<button class="btn" name="again" value="1">저장하고 하나 더 쓰기</button>{% endif %}
+    <a class="btn" href="{{ url_for('work.index', month=(w.work_date or today)[:7]) }}">취소</a>
+  </div>
+  {% endif %}
+</form>
+{% if wid and not readonly %}
+<div class="delone work-del" data-delone>
+  <form method="post" action="{{ url_for('work.delete', wid=wid) }}"></form>
+  <button type="button" class="btn small danger bd-open" tabindex="-1">이 작업 지우기</button>
+  <span class="bd-ask" hidden><b class="warn">정말 지울까요?</b>
+    <button type="button" class="btn small danger bd-yes" tabindex="-1">삭제하기</button>
+    <button type="button" class="btn small bd-no">취소</button></span>
+</div>
+<script defer src="{{ url_for('static', filename='bulkdel.js') }}"></script>
+{% endif %}
+{% endblock %}

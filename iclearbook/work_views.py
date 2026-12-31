@@ -15,6 +15,7 @@ import openpyxl
 from flask import (Blueprint, Response, abort, current_app, flash, has_request_context, jsonify, redirect,
                    render_template, request, session, url_for)
 
+from . import sheetform
 from . import worklog as wlg
 from .db import get_db, get_settings, save_settings
 
@@ -108,13 +109,16 @@ def index():
     q = request.args.get("q", "").strip()
     stage = request.args.get("stage", "")
     mine = request.args.get("mine", "")
+    sf = sheetform.get_form(db)
+    extra = sheetform.customs(sf)
     where, args = ["1 = 1"], []
     if month != "all" and not q:
         where.append("substr(w.work_date, 1, 7) = ?")
         args.append(month)
     if q:  # 리오더·예전 작업 찾기: 모든 달에서 찾는다
-        where.append("(w.client_name LIKE ? OR w.job_name LIKE ? OR w.fabric LIKE ? OR w.order_qty LIKE ?)")
-        args += [f"%{q}%"] * 4
+        where.append("(w.client_name LIKE ? OR w.job_name LIKE ? OR w.fabric LIKE ? OR w.order_qty LIKE ?"
+                     + "".join(f" OR w.{c['f']} LIKE ?" for c in extra) + ")")
+        args += [f"%{q}%"] * (4 + len(extra))
     if mine:
         where.append("(w.writer = ? OR w.print_writer = ? OR w.created_by = ? OR w.updated_by = ?)")
         args += [_who()] * 4
@@ -132,12 +136,15 @@ def index():
     if _today()[:7] not in months:
         months.insert(0, _today()[:7])
     return render_template("work_list.html", works=works, month=month, months=months, q=q, stage=stage,
-                           mine=mine, counts=counts, who=_who(), program=wlg.PROGRAM_SOURCE)
+                           mine=mine, counts=counts, who=_who(), program=wlg.PROGRAM_SOURCE, form=sf)
 
 
-def _form_values():
+def _form_values(form=None, row=None):
+    """화면에 없는 칸(양식에서 뺀 열)은 이미 적힌 값을 그대로 둔다."""
     f = request.form
-    v = {k: f.get(k, "").strip() for k in wlg.WORK_FIELDS}
+    v = {k: str(f.get(k, (row[k] if row is not None else "") or "")).strip() for k in wlg.WORK_FIELDS}
+    if row is not None and "work_qty" not in f:
+        v["work_qty"] = "" if row["work_qty"] is None else str(row["work_qty"])
     for k in ("work_date", "print_done", "press_done"):
         v[k] = v[k] or None
     try:
@@ -146,20 +153,21 @@ def _form_values():
         v["work_qty"] = None
     v["client_name"] = wlg.clean(v["client_name"])
     v["fabric"] = wlg.clean(v["fabric"])
-    v["sample"] = bool(f.get("sample"))
+    v["sample"] = bool(f.get("sample")) if sheetform.has(form, "sample") else bool(row is not None and row["sample"])
     return v
 
 
-def _check(v):
-    errors = []
+def _check(v, form=None):
+    name = sheetform.labels(form)
+    errors = sheetform.clean_values(form, v)
     if not v["work_date"]:
-        errors.append("일자를 넣어 주세요.")
+        errors.append(f"{name['work_date']}을(를) 넣어 주세요." if form else "일자를 넣어 주세요.")
     if not v["client_name"]:
-        errors.append("업체(원청)를 골라 주세요.")
+        errors.append(f"{name['client_name']}을(를) 넣어 주세요." if form else "업체(원청)를 골라 주세요.")
     if not v["job_name"]:
-        errors.append("작업명을 넣어 주세요.")
+        errors.append(f"{name['job_name']}을(를) 넣어 주세요." if form else "작업명을 넣어 주세요.")
     if request.form.get("work_qty", "").strip() and v["work_qty"] is None:
-        errors.append("작업량은 숫자로 넣어 주세요 (예: 41.6).")
+        errors.append(f"{name.get('work_qty', '작업량')}은(는) 숫자로 넣어 주세요 (예: 41.6)." if form else "작업량은 숫자로 넣어 주세요 (예: 41.6).")
     return errors
 
 
@@ -167,7 +175,8 @@ def _render_form(db, work, wid=None, readonly="", conflict=None):
     opts = wlg.add_used_values(db, wlg.options(db))
     fabric_owner = {r["value"]: r["client_name"] or "" for r in wlg.fabric_rows(db)}
     pending = {r["value"] for r in wlg.fabric_rows(db) if r["status"]}
-    return render_template("work_form.html", w=work, wid=wid, opts=opts, clients=_list_clients(db),
+    sf = sheetform.get_form(db)
+    return render_template("work_form_simple.html" if sf else "work_form.html", form=sf, w=work, wid=wid, opts=opts, clients=_list_clients(db),
                            fabric_owner=fabric_owner, pending=pending, readonly=readonly, conflict=conflict,
                            who=_who(), employees=_list_people(db), today=_today())
 
@@ -202,8 +211,9 @@ def form(wid=None):
         if readonly:
             flash(readonly, "error")
             return redirect(url_for("work.form", wid=wid))
-        v = _form_values()
-        errors = _check(v)
+        sf = sheetform.get_form(db)
+        v = _form_values(sf, row)
+        errors = _check(v, sf)
         if row is not None and (request.form.get("updated_at") or "") != (row["updated_at"] or "") \
                 and not request.form.get("force"):
             conflict = f"{row['updated_by'] or '다른 직원'}님이 {(row['updated_at'] or '')[11:16]}에 이 작업을 먼저 고쳤습니다. " \
@@ -227,6 +237,9 @@ def form(wid=None):
         work = {f: "" for f in wlg.WORK_FIELDS}
         work.update(work_date=_today(), writer=_who(), temperature=wlg.DEFAULT_TEMPERATURE, unit="야드",
                     ledger_status="", sample=0, updated_at="", source_no="")
+        sf = sheetform.get_form(db)
+        if sf:  # 새 양식: 우리 회사 기본값(온도·야드) 대신
+            work.update(temperature="", unit=sf.get("unit") or "")
         copy = request.args.get("copy", type=int)  # 리오더: 예전 작업을 복사해서 새로 쓴다
         if copy:
             src = db.execute("SELECT * FROM work_logs WHERE id = ?", (copy,)).fetchone()
@@ -369,6 +382,7 @@ def sheet():
         "who": _who(), "today": _today(), "month": month,
         "layout": get_layout(db, "sheet"), "align": get_align(db, "sheet"),
         "layoutUrl": url_for("work.layout_save", kind="sheet"),
+        "form": sheetform.get_form(db),
     }
     return render_template("work_sheet.html", data=data, month=month, months=sorted(set(months), reverse=True),
                            who=_who())
@@ -388,8 +402,12 @@ def _json_setting(db, key):
     return v if isinstance(v, dict) else {}
 
 
+def _layout_key(db, kind):
+    return sheetform.LAYOUT if kind == "sheet" and sheetform.get_form(db) else "layout_" + kind
+
+
 def get_layout(db, kind):
-    return _json_setting(db, "layout_" + kind)
+    return _json_setting(db, _layout_key(db, kind))
 
 
 def get_align(db, kind):
@@ -416,7 +434,7 @@ def layout_save(kind):
     db = get_db()
     lay = _clean_layout(request.get_json(silent=True) or {})
     db.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-               ("layout_" + kind, json.dumps(lay, ensure_ascii=False) if lay else ""))
+               (_layout_key(db, kind), json.dumps(lay, ensure_ascii=False) if lay else ""))
     db.commit()
     return jsonify(ok=True)
 
@@ -431,6 +449,7 @@ def sheet_save():
         base = dt.date.fromisoformat(month + "-01")
     except ValueError:
         base = dt.date.today()
+    sf = sheetform.get_form(db)
     results = []
     for item in payload.get("rows", []):
         key, wid = item.get("key"), item.get("id")
@@ -446,8 +465,11 @@ def sheet_save():
                     continue
                 if row["source_file"] != wlg.PROGRAM_SOURCE or wlg.in_statement(db, wid):
                     raise ValueError("거래명세서에 들어간 작업이라 고칠 수 없습니다.")
-            v = {f: wlg.clean(raw.get(f, "")) for f in wlg.WORK_FIELDS}
-            errs = []
+            # 표에 없는 칸(양식에서 뺀 열)은 보내지 않으므로, 이미 적힌 값을 그대로 둔다
+            v = {f: wlg.clean(raw[f] if f in raw else row[f] if row is not None else "") for f in wlg.WORK_FIELDS}
+            if "work_qty" not in raw and row is not None and row["work_qty"] is not None:
+                v["work_qty"] = str(row["work_qty"])
+            errs = sheetform.clean_values(sf, v, base)
             for f, label in (("work_date", "일자"), ("print_done", "인쇄 완료날짜"), ("press_done", "프레스 완료날짜")):
                 if v[f]:
                     d = wlg.parse_date(v[f], base)
@@ -471,7 +493,7 @@ def sheet_save():
             v["writer"] = v["writer"] or _who()
             if (v["work_qty"] is not None or v["print_done"] or v["equipment"]) and not v["print_writer"]:
                 v["print_writer"] = _who()
-            v["sample"] = wlg.is_sample(raw.get("sample", ""))
+            v["sample"] = wlg.is_sample(raw["sample"]) if "sample" in raw else bool(row is not None and row["sample"])
             try:
                 wid = wlg.save_work(db, v, wid, who=_who(), expect=(item.get("updated_at") or "") if wid else None)
             except wlg.Conflict:  # 확인한 뒤 저장하는 사이에 다른 사람이 저장함
@@ -514,7 +536,8 @@ def excel():
     rows = db.execute(
         "SELECT * FROM work_logs WHERE substr(work_date, 1, 7) = ? "
         f"ORDER BY work_date, source_file != '{wlg.PROGRAM_SOURCE}', source_no", (month,)).fetchall()
-    data = wlg.export_excel(rows, f"({month[:4]}년 {int(month[5:])}월)")
+    sf = sheetform.get_form(db)
+    data = wlg.export_form(rows, sf) if sf else wlg.export_excel(rows, f"({month[:4]}년 {int(month[5:])}월)")
     name = f"{month[:4]}년 {int(month[5:])}월 작업일지.xlsx"
     return Response(data, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
@@ -906,8 +929,13 @@ def help_page():
 def _align_cols():
     from .shipping import CONTACT_COLS, SHIP_COLS
     from .wlsync import LABELS
-    sheet = [(f, LABELS.get(f, f)) for f in ["folder"] + list(wlg.WORK_FIELDS) + ["sample"] if f != "folder"]
-    return [("sheet", "표로 입력", [("folder", "작업 폴더")] + sheet),
+    sf = sheetform.get_form(get_db())
+    if sf:
+        sheet = [(c["f"], c["label"]) for c in sf["cols"]]
+    else:
+        sheet = [("folder", "작업 폴더")] + [(f, LABELS.get(f, f)) for f in list(wlg.WORK_FIELDS) + ["sample"]
+                                           if f != "folder" and f not in sheetform.CUSTOM]
+    return [("sheet", "표로 입력", sheet),
             ("ship", "택배 이력", [(c[0], c[1]) for c in SHIP_COLS]),
             ("contacts", "거래처 연락처", [(c[0], c[1]) for c in CONTACT_COLS])]
 
@@ -939,7 +967,7 @@ def align():
 def layout_reset(kind):
     if kind in TABLE_KINDS:
         db = get_db()
-        db.execute("DELETE FROM settings WHERE key = ?", ("layout_" + kind,))
+        db.execute("DELETE FROM settings WHERE key = ?", (_layout_key(db, kind),))
         db.commit()
         flash("열 순서·너비를 원래대로 되돌렸습니다.")
     return redirect(url_for("wl.align"))
@@ -1134,7 +1162,7 @@ def folder():
     return render_template("wl_folder.html", path=wlsync.to_code(path) if wlsync.is_url(path) else path,
                            exists=exists, is_url=wlsync.is_url(path),
                            dir_ok=bool(path) and not wlsync.is_url(path) and os.path.isdir(path),
-                           diff=diff, error=error, labels=wlsync.LABELS, file_name=wlsync.DB_FILE,
+                           diff=diff, error=error, labels={**wlsync.LABELS, "folder": "작업 폴더", **sheetform.labels(sheetform.get_form(db))}, file_name=wlsync.DB_FILE,
                            last=st.get("worklog_last_import", ""), mine_n=mine_n, folder_n=folder_n,
                            auto=wlsync.auto_on(db), auto_at=st.get("worklog_auto_at", ""),
                            auto_msg=st.get("worklog_auto_msg", ""), auto_err=st.get("worklog_auto_error", ""),
@@ -1162,6 +1190,46 @@ def excel():
             return redirect(url_for("wl.excel"))
         return excel_map.receive(f, "wl.excel", lambda tmp: done(wlsync.import_excel(db, tmp)))
     return render_template("wl_excel.html", **_badge_counts(db))
+
+
+@admin.route("/form", methods=["GET", "POST"])
+def sheet_form():
+    """작업일지 양식 새로 만들기: 열 이름·순서·하는 일."""
+    from . import wlsync
+    db = get_db()
+    follows = not current_app.config.get("WORKLOG_ONLY") and bool(wlsync.folder_of(db))  # 서버 PC의 양식을 따라간다
+    saved = sheetform.saved_form(db)
+    now = sheetform.get_form(db)
+    start = request.args.get("start", "")
+    rows, unit = None, ""
+    if request.method == "POST":
+        if follows:
+            flash("작업일지를 서버 PC에서 쓰고 있어, 양식도 서버 PC의 작업일지 설정에서 바꿔 주세요.", "error")
+            return redirect(url_for("wl.sheet_form"))
+        if request.form.get("act") in ("on", "off"):
+            sheetform.turn(db, request.form["act"] == "on")
+            flash("만들어 둔 양식을 다시 켰습니다." if request.form["act"] == "on" else
+                  "원래 작업일지로 되돌렸습니다. 적어 둔 자료와 만든 양식은 남아 있습니다.")
+            return redirect(url_for("wl.sheet_form"))
+        rows = list(zip(request.form.getlist("label"), request.form.getlist("role"), request.form.getlist("slot")))
+        unit = request.form.get("unit", "")
+        errors = sheetform.save_form(db, rows, unit)
+        if not errors:
+            flash("양식을 저장했습니다. 작업일지 화면을 새로 열면 바뀝니다.")
+            return redirect(url_for("wl.sheet_form"))
+        for e in errors:
+            flash(e, "error")
+        rows = [{"label": a, "role": b, "slot": c} for a, b, c in rows]
+    elif start in sheetform.STARTS:
+        _, unit, cols = sheetform.STARTS[start]
+        rows = [{"label": label, "role": r, "slot": ""} for r, label in cols]
+    elif saved.get("cols"):
+        unit = saved.get("unit", "")
+        rows = [{"label": c["label"], "role": sheetform.role(c), "slot": c["f"] if c["f"] in sheetform.CUSTOM else ""}
+                for c in saved["cols"]]
+    return render_template("wl_form.html", rows=rows, unit=unit, units=sheetform.UNITS, roles=sheetform.ROLES,
+                           starts=sheetform.STARTS, start=start, now=now, saved=saved, follows=follows,
+                           **_badge_counts(db))
 
 
 @admin.route("/folder/import", methods=["POST"])

@@ -14,6 +14,7 @@ import time
 import openpyxl
 from flask import current_app, flash, redirect, render_template, request, url_for
 
+from . import sheetform
 from . import worklog as wl
 from .db import get_db, get_settings, save_settings
 from .importer import FIELDS, SHEET_NAME, ImportError_, _norm, _to_text, make_ledger_name
@@ -217,10 +218,18 @@ def guess_header(rows, formats=()):
     return best if best[1] >= 2 or first is None else (first, best[1])
 
 
-def guess_map(keys):
+def guess_map(keys, form=None):
+    own = {_word(label): f for f, label in sheetform.labels(form).items() if f in FIELDS}  # 새로 만든 양식의 열 이름이 먼저
     left = {w: list(fs) for w, fs in _BY_WORD.items()}
     used, out = set(), {}
     for i, k in enumerate(keys):
+        f = own.get(_word(k))
+        if f and f not in used:
+            used.add(f)
+            out[i] = f
+    for i, k in enumerate(keys):
+        if i in out:
+            continue
         word = _word(re.sub(r"#\d+$", "", k))
         fields = ["ledger_status"] if word.startswith("장부") and word != "장부복사본" else left.get(word, [])
         for f in fields:
@@ -285,7 +294,7 @@ def to_qty(v):
     return wl.parse_qty(t), ""
 
 
-def build(rows, header, mapping, unit="", fill=False, today=None):
+def build(rows, header, mapping, unit="", fill=False, today=None, form=None):
     """맞춘 열대로 작업 목록을 만든다. (작업 목록, 문제 {설명: [엑셀 줄 번호]})"""
     keys = col_keys(rows, header)
     cols = {}
@@ -332,6 +341,19 @@ def build(rows, header, mapping, unit="", fill=False, today=None):
             rec[f] = to_date(v, today)
             if v is not None and rec[f] is None:
                 problem(f"{LABEL[f]}를 날짜로 읽지 못해 비워 둔 줄", n)
+        for c in sheetform.customs(form):
+            v = one(c["f"])
+            if v is None:
+                continue
+            if c["type"] == "date":
+                rec[c["f"]] = to_date(v, today) or ""
+            elif c["type"] in ("num", "item"):
+                try:
+                    rec[c["f"]] = _to_text(to_qty(v)[0])
+                except ValueError:
+                    rec[c["f"]] = ""
+            if not rec[c["f"]]:
+                problem(f"'{c['label']}'을(를) 읽지 못해 비워 둔 줄", n)
         missing = [LABEL[f] for f in REQUIRED if not rec[f]]
         if missing:
             problem("·".join(missing) + "이(가) 없거나 읽지 못해 뺀 줄", n)
@@ -349,6 +371,8 @@ def build(rows, header, mapping, unit="", fill=False, today=None):
         many = len(cols.get("note", [])) > 1
         rec["note"] = " / ".join((f"{_label(keys[i])}: " if many else "") + _text(v) for i, v in cells("note"))
         rec["order_qty"] = ", ".join(x for x in (_order(keys[i], v) for i, v in cells("order_qty")) if x)
+        if form and not rec["order_qty"]:
+            rec["order_qty"] = sheetform.items_text(form, rec)
         rec["ledger_name"] = make_ledger_name(rec["work_date"], rec["job_name"])
         works.append(rec)
     return works, bad
@@ -431,6 +455,10 @@ def page(token, endpoint, save, server=False, **ctx):
         flash("올린 엑셀을 찾을 수 없습니다. 파일을 다시 골라 주세요.", "error")
         return redirect(url_for(endpoint))
     form, sheets, formats = request.form, dict(data["sheets"]), _formats(db)
+    sf = sheetform.get_form(db)
+    own = [(c["f"], c["label"]) for c in sheetform.customs(sf)]  # 새로 만든 양식의 자유 칸
+    groups = GROUPS + ([("새로 만든 열", own)] if own else [])
+    names_of = {**LABEL, **dict(own)}
     sheet = form.get("sheet")
     if sheet not in sheets:
         sheet = max(data["sheets"], key=lambda s: guess_header(s[1], formats)[1])[0]
@@ -441,7 +469,7 @@ def page(token, endpoint, save, server=False, **ctx):
     keys = col_keys(rows, header)
     known = None
     if same_sheet and form.get("was_header") == str(header):  # 사용자가 고른 그대로
-        fields = {f for _, items in GROUPS for f, _ in items}
+        fields = {f for _, items in groups for f, _ in items}
         mapping = {i: form.get(f"c{i}") for i in range(len(keys)) if form.get(f"c{i}") in fields}
         unit, fill = form.get("unit", ""), form.get("fill") == "1"
     else:
@@ -450,17 +478,19 @@ def page(token, endpoint, save, server=False, **ctx):
             mapping = {i: known["map"][k] for i, k in enumerate(keys) if k in known["map"]}
             unit, fill = known["unit"], known["fill"]
         else:
-            mapping, unit, fill = guess_map(keys), "", False
+            mapping, unit, fill = guess_map(keys, sf), (sf or {}).get("unit", ""), False
     unit = unit if unit in UNITS else ""
 
     chosen = list(mapping.values())
     errors = [f"'{LABEL[f]}' 열을 골라 주세요." for f in REQUIRED if f not in chosen]
-    errors += [f"'{LABEL[f]}'을(를) 여러 열에 골랐습니다. 하나만 남겨 주세요."
-               for f in LABEL if chosen.count(f) > 1 and f not in MULTI]
-    works, bad = ([], {}) if errors else build(rows, header, mapping, unit, fill)
+    errors += [f"'{names_of[f]}'을(를) 여러 열에 골랐습니다. 하나만 남겨 주세요."
+               for f in names_of if chosen.count(f) > 1 and f not in MULTI]
+    works, bad = ([], {}) if errors else build(rows, header, mapping, unit, fill, form=sf)
     if request.method == "POST" and form.get("action") == "import" and works:
         # 다시 불러올 때, 고르지 않은 열 때문에 이미 있는 값이 지워지지 않게
         keep = set(FIELDS) - set(chosen) - {"source_no", "ledger_name"} - ({"unit"} if "work_qty" in chosen else set())
+        if any(c["type"] == "item" and c["f"] in chosen for c in sheetform.customs(sf)):
+            keep -= {"order_qty"}
         out = save(works, source_name(data["name"], sheet), keep)
         _remember(db, keys, mapping, unit, fill)
         try:
@@ -480,8 +510,8 @@ def page(token, endpoint, save, server=False, **ctx):
     heads = [(i, " · ".join(_text(c) for c in r if c is not None)[:60]) for i, r in enumerate(rows[:HEADER_SCAN]) if r]
     if header not in [i for i, _ in heads]:
         heads.append((header, ""))
-    shown = [f for f in LABEL if f in chosen]
+    shown = [f for f in names_of if f in chosen]
     return render_template("excel_map.html", endpoint=endpoint, token=token, data=data, sheet=sheet,
-                           sheet_names=list(sheets), header=header, heads=heads, columns=columns, groups=GROUPS,
+                           sheet_names=list(sheets), header=header, heads=heads, columns=columns, groups=groups,
                            unit=unit, units=UNITS, fill=fill, errors=errors, works=works, bad=bad, shown=shown,
-                           labels=LABEL, new_names=names, known=bool(known), server=server, **ctx)
+                           labels=names_of, new_names=names, known=bool(known), server=server, **ctx)

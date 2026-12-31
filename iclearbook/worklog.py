@@ -14,6 +14,8 @@ import re
 
 import openpyxl
 
+from . import sheetform
+
 PROGRAM_SOURCE = "프로그램"
 SEP = "|"  # 프로파일의 부모 = 장비|호기
 
@@ -308,7 +310,7 @@ def options_from_workbook(wb):
 
 WORK_FIELDS = ["work_date", "writer", "client_name", "job_name", "order_qty", "print_writer", "work_qty", "unit",
                "equipment", "machine", "profile", "material", "print_done", "print_note", "fabric",
-               "press_machine", "temperature", "speed", "press_done", "press_note", "note", "folder"]
+               "press_machine", "temperature", "speed", "press_done", "press_note", "note", "folder"] + sheetform.CUSTOM
 
 
 def parse_date(text, base=None):
@@ -408,6 +410,7 @@ class Conflict(ValueError):
 def save_work(db, values, wid=None, who="", expect=None):
     """직원 입력을 저장하고 작업 id 를 돌려준다. 목록에 없는 원단은 '확인 필요' 로 목록에 더한다."""
     v = apply_aliases(db, {f: values.get(f) for f in WORK_FIELDS})
+    v = sheetform.fill(db, v, wid)
     v["client_id"] = client_id_for(db, v["client_name"])
     v["ledger_name"] = ledger_name(v["work_date"], v["job_name"])
     v["sample"] = 1 if values.get("sample") else 0  # 샘플·테스트는 표시만 (명세서에는 들어가고 청구 여부를 확인)
@@ -485,6 +488,42 @@ def export_excel(rows, title):
         ws.column_dimensions[col].width = width
     ws.row_dimensions[6].height = 30
     ws.freeze_panes = "D7"
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def export_form(rows, form):
+    """새로 만든 양식대로 내보내기: 열 이름 줄 + 작업."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    dates = {"work_date", "print_done", "press_done"} | {c["f"] for c in form["cols"] if c.get("type") == "date"}
+    nums = {"work_qty"} | {c["f"] for c in form["cols"] if c.get("type") in ("num", "item")}
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "작업일지"
+    ws.append(["No."] + [c["label"] for c in form["cols"]])
+    for c in ws[1]:
+        c.font, c.fill = Font(bold=True), PatternFill("solid", fgColor="DDE6F0")
+        c.alignment = Alignment(horizontal="center")
+    for i, w in enumerate(rows, 1):
+        line = [i]
+        for c in form["cols"]:
+            v = w[c["f"]]
+            if c["f"] in dates and v:
+                try:
+                    v = dt.date.fromisoformat(v)
+                except ValueError:
+                    pass
+            elif c["f"] in nums:
+                v = _num_or_text(v)
+            elif c["f"] == "sample":
+                v = "샘플" if v else None
+            line.append(v if v != "" else None)
+        ws.append(line)
+    for i, c in enumerate(form["cols"], 2):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = 26 if c["f"] == "job_name" else 14
+    ws.freeze_panes = "B2"
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

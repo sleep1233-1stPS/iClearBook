@@ -15,6 +15,7 @@ from . import ledger, mailer, pdf
 from . import presets as pst
 from . import excel_map
 from . import pricegrid as grid
+from . import sheetform
 from . import slip_paste
 from . import statements as stm
 from . import worklog
@@ -869,6 +870,7 @@ def works():
     return render_template(
         "works.html", works=rows, months=months, clients=clients, totals=totals,
         month=month, client_id=client_id, status=status, wl_pending=wl_pending,
+        form_labels=sheetform.labels(sheetform.get_form(db)), form_extra=sheetform.customs(sheetform.get_form(db)),
     )
 
 
