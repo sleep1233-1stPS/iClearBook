@@ -3,9 +3,10 @@
 {% block content %}
 <h1>작업일지 불러오기</h1>
 <form method="post" enctype="multipart/form-data" class="panel">
-  <p>월별 생산 작업일지 엑셀(.xlsx)을 고르세요. <b>'생산 작업 이력'</b> 시트를 읽습니다.</p>
-  <input type="file" name="file" accept=".xlsx,.xlsm" required>
+  <p>월별 생산 작업일지 엑셀(.xlsx)을 고르세요. <b>'생산 작업 이력'</b> 시트는 바로 읽고, <b>다른 양식</b>이면 어느 열이 무엇인지 고르는 화면이 나옵니다.</p>
+  <input type="file" name="file" accept=".xlsx,.xlsm,.xls" required>
   <button class="btn primary">불러오기</button>
+  <button class="btn" name="map" value="1" title="열마다 업체·작업명·수량 등을 직접 골라서 불러옵니다">열 직접 맞추기</button>
 </form>
 <ul class="muted">
   <li>업체(원청) 이름이 처음 나오면 거래처로 자동 등록됩니다. 사업자번호 등은 거래처 화면에서 채워 주세요.</li>

@@ -1,0 +1,63 @@
+{% extends wl_layout %}
+{% block title %}엑셀 열 맞추기{% endblock %}
+{% block content %}
+{% if server %}{% set wl_tab = 'excel' %}{% include "_wl_tabs.html" %}{% endif %}
+{% if not server %}<h1>엑셀 열 맞추기</h1>{% endif %}
+<form method="post" action="{{ url_for(endpoint, f=token) }}" id="map-form">
+  <input type="hidden" name="was_sheet" value="{{ sheet }}">
+  <input type="hidden" name="was_header" value="{{ header }}">
+  <div class="panel">
+    <p><b>{{ data.name }}</b> 의 열이 각각 무엇인지 골라 주세요. 바꾸면 아래 미리 보기가 바로 바뀌고, <b>[불러오기]를 누르기 전에는 저장되지 않습니다.</b></p>
+    {% if known %}<p class="muted">전에 맞춘 양식과 같아서 그대로 채웠습니다.</p>{% endif %}
+    <p>
+      <label>시트 <select name="sheet">{% for s in sheet_names %}<option {{ 'selected' if s == sheet }}>{{ s }}</option>{% endfor %}</select></label>
+      <label>제목이 있는 줄 <select name="header">{% for i, t in heads %}<option value="{{ i }}" {{ 'selected' if i == header }}>{{ i + 1 }}행: {{ t }}</option>{% endfor %}</select></label>
+    </p>
+    <div class="map-scroll">
+    <table class="grid" id="map-cols">
+      <thead><tr><th>엑셀 열</th><th>제목</th><th>들어 있는 값</th><th>작업일지의 어느 칸?</th></tr></thead>
+      <tbody>
+      {% for c in columns %}
+        <tr class="{{ '' if c.field else 'map-off' }}">
+          <td>{{ c.letter }}</td><td>{{ c.label or '(제목 없음)' }}</td>
+          <td class="memo-cell">{{ c.samples | join(', ') }}</td>
+          <td><select name="c{{ c.i }}" aria-label="{{ c.letter }}열 {{ c.label }}">
+            <option value="">안 가져옴</option>
+            {% for g, items in groups %}<optgroup label="{{ g }}">{% for f, label in items %}<option value="{{ f }}" {{ 'selected' if f == c.field }}>{{ label }}</option>{% endfor %}</optgroup>{% endfor %}
+          </select></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p>
+      <label>단위가 안 적힌 수량은 <select name="unit"><option value="">정하지 않음</option>{% for u in units %}<option {{ 'selected' if u == unit }}>{{ u }}</option>{% endfor %}</select></label>
+      <label><input type="checkbox" name="fill" value="1" {{ 'checked' if fill }}> 일자·업체가 빈 칸이면 윗줄 값으로 채우기 (첫 줄에만 적었거나 칸을 합친 양식)</label>
+    </p>
+    <p class="muted">'소', '대'처럼 품목마다 수량 열이 따로 있으면 그 열을 모두 <b>발주량</b>으로 고르세요. "소_9, 대_1"로 합쳐져 명세서에서 품목별 줄이 됩니다.</p>
+  </div>
+  <div class="panel">
+    <h2>미리 보기{% if works %} ({{ works | length }}건 중 {{ [works | length, 8] | min }}건){% endif %}</h2>
+    {% for e in errors %}<p class="warn">{{ e }}</p>{% endfor %}
+    {% if not errors and not works %}<p class="warn">불러올 작업이 없습니다. 시트와 제목 줄을 확인해 주세요.</p>{% endif %}
+    {% if works %}
+    <div class="map-scroll"><table class="grid" id="map-preview">
+      <thead><tr><th>엑셀 줄</th>{% for f in shown %}<th>{{ labels[f] }}</th>{% endfor %}{% if 'unit' not in shown %}<th>단위</th>{% endif %}</tr></thead>
+      <tbody>{% for w in works[:8] %}<tr><td>{{ w.row }}</td>{% for f in shown %}<td>{% if f == 'work_qty' %}{{ '%g' | format(w[f]) if w[f] is not none else '' }}{% else %}{{ w[f] or '' }}{% endif %}</td>{% endfor %}{% if 'unit' not in shown %}<td>{{ w.unit }}</td>{% endif %}</tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+    {% if bad %}<ul class="warn">{% for what, ns in bad.items() %}<li>{{ what }}: {{ ns | length }}건 (엑셀 {{ ns[:10] | join(', ') }}행{{ ' …' if ns | length > 10 }})</li>{% endfor %}</ul>{% endif %}
+    {% if new_names %}<p>{{ '장부에 없는 업체' if server else '새 거래처로 등록될 업체' }} {{ new_names | length }}곳: {{ new_names[:12] | join(', ') }}{{ ' …' if new_names | length > 12 }}</p>{% endif %}
+    {% if server and works %}<p class="muted">인쇄 완료나 프레스 완료 날짜가 없는 작업은, 작업일지에서 완료 날짜를 넣어야 명세서에 들어갑니다.</p>{% endif %}
+    <p class="muted">같은 파일을 다시 불러와도 일자·업체·작업명·발주량이 같으면 두 번 들어가지 않습니다. 엑셀에서 그 값을 고친 뒤 다시 불러오면 새 작업으로 들어갑니다.</p>
+    <button class="btn primary" name="action" value="import" {{ 'disabled' if not works }}>{{ works | length }}건 불러오기</button>
+    <a class="btn" href="{{ url_for(endpoint) }}">다른 파일 고르기</a>
+  </div>
+</form>
+<script>
+(function () {
+  const f = document.getElementById('map-form');
+  f.addEventListener('change', () => window.icbSoft(f, { action: 'preview' }));
+})();
+</script>
+{% endblock %}

@@ -26,8 +26,8 @@
   {% for unit, total in totals.items() %} · {{ unit }} {{ '%.1f' % total }}{% endfor %}</p>
 <div class="scroll">
 <table class="grid works fit">
-  <tr><th>No.</th><th>일자</th><th>거래처</th><th>장부 품목명</th><th>발주량</th><th class="num">작업량</th><th>단위</th>
-      <th>장비</th><th>원단</th><th>특이사항</th><th>장부</th><th></th></tr>
+  <tr><th>No.</th><th>일자</th><th>거래처</th><th>장부 품목명</th><th>{{ form_labels.order_qty or '발주량' }}</th><th class="num">{{ form_labels.work_qty or '작업량' }}</th><th>단위</th>
+      <th>{{ form_labels.equipment or '장비' }}</th><th>{{ form_labels.fabric or '원단' }}</th>{% for c in form_extra %}<th>{{ c.label }}</th>{% endfor %}<th>특이사항</th><th>장부</th><th></th></tr>
   {% for w in works %}
   <tr class="{{ 'service' if w.ledger_status == '서비스' }}">
     <td class="muted" title="{{ '작업일지 프로그램에서 입력' if w.source_file == '프로그램' else w.source_file }}">{{ w.source_no }}{% if w.source_file == '프로그램' %}<span class="src-dot" title="작업일지 프로그램에서 입력">●</span>{% endif %}</td>
@@ -39,13 +39,14 @@
     <td>{{ w.unit }}</td>
     <td>{{ w.equipment }}</td>
     <td>{{ w.fabric }}</td>
+    {% for c in form_extra %}<td class="{{ 'num' if c.type in ('num', 'item') }}">{{ w[c.f] or '' }}</td>{% endfor %}
     <td>{{ [w.print_note, w.press_note, w.note] | select | join(' / ') }}</td>
     <td>{{ w.ledger_status }}</td>
     <td><form method="post" action="{{ url_for('main.work_delete', wid=w.id) }}" class="inline"
               onsubmit="return confirm('이 작업을 지울까요?')"><button class="btn small danger">삭제</button></form></td>
   </tr>
   {% else %}
-  <tr><td colspan="12" class="muted">작업이 없습니다.</td></tr>
+  <tr><td colspan="{{ 12 + form_extra | length }}" class="muted">작업이 없습니다.</td></tr>
   {% endfor %}
 </table>
 </div>

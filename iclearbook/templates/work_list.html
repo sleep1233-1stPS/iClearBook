@@ -25,17 +25,22 @@
   {% set base = {'month': month, 'q': q, 'mine': mine} %}
   <a href="{{ url_for('work.index', **base) }}" class="{{ 'on' if not stage }}">전체 {{ counts.values() | sum }}</a>
   {% for s in ['접수', '인쇄 완료', '완료'] %}
-  <a href="{{ url_for('work.index', stage=s, **base) }}" class="{{ 'on' if stage == s }}">{{ '인쇄 대기' if s == '접수' else ('프레스 대기' if s == '인쇄 완료' else '완료') }} {{ counts[s] }}</a>
+  <a href="{{ url_for('work.index', stage=s, **base) }}" class="{{ 'on' if stage == s }}">{{ ('진행 중' if form else '인쇄 대기') if s == '접수' else (('중간 완료' if form else '프레스 대기') if s == '인쇄 완료' else '완료') }} {{ counts[s] }}</a>
   {% endfor %}
 </div>
 <div class="scroll list-wrap" id="list-wrap">
 <table class="grid work-list">
+  {% if form %}<tr><th>No.</th>{% for c in form.cols %}<th class="{{ 'num' if c.f == 'work_qty' or c.type in ('num', 'item') }}">{{ c.label }}</th>{% endfor %}<th>진행</th><th></th></tr>{% else %}
   <tr><th>No.</th><th>일자</th><th>업체(원청)</th><th>작업명</th><th>발주량</th><th class="num">작업량</th>
       <th>장비 · 호기 · 프로파일</th><th>원자재</th><th>원단</th><th>진행</th><th></th></tr>
+  {% endif %}
   {% for w in works %}
   {% set editable = w.source_file == program and not w.locked %}
   <tr data-id="{{ w.id }}" class="{{ 'service' if w.sample or w.ledger_status == '서비스' }} {{ 'old-row' if w.source_file != program }}">
     <td class="muted">{{ w.source_no if w.source_file == program else '엑셀' }}</td>
+    {% if form %}{% for c in form.cols %}{% set v = w[c.f] %}
+    <td class="{{ 'num' if c.f == 'work_qty' or c.type in ('num', 'item') else 'wrap' }}">{% if c.f == 'job_name' %}<a href="{{ url_for('work.form', wid=w.id) }}">{{ v or '(이름 없음)' }}</a>{% elif c.f == 'work_qty' %}{{ '-' if v == 0 else (v | qty if v is not none else '') }}{% elif c.f == 'sample' %}{{ '샘플' if v }}{% elif c.f in ('work_date', 'print_done', 'press_done') or c.type == 'date' %}{{ (v or '')[5:] | replace('-', '/') }}{% else %}{{ v or '' }}{% endif %}</td>{% endfor %}
+    {% else %}
     <td>{{ (w.work_date or '')[5:] | replace('-', '/') }}</td>
     <td>{{ w.client_name }}</td>
     <td class="wrap"><a href="{{ url_for('work.form', wid=w.id) }}">{{ w.job_name or '(작업명 없음)' }}</a>
@@ -45,14 +50,18 @@
     <td class="wrap">{{ [w.equipment, w.machine, w.profile] | select | join(' · ') }}</td>
     <td>{{ w.material }}</td>
     <td class="wrap">{{ w.fabric }}</td>
+    {% endif %}
     <td class="stage-cell">
       {% if w.stage == '완료' %}<span class="badge stage-done">완료</span>
-      {% elif w.stage == '인쇄 완료' %}<span class="badge stage-print">프레스 대기</span>
-      {% else %}<span class="badge stage-new">인쇄 대기</span>{% endif %}
+      {% elif w.stage == '인쇄 완료' %}<span class="badge stage-print">{{ '중간 완료' if form else '프레스 대기' }}</span>
+      {% else %}<span class="badge stage-new">{{ '진행 중' if form else '인쇄 대기' }}</span>{% endif %}
       {% if w.locked %}<span class="muted small" title="거래명세서에 들어간 작업">🔒</span>{% endif %}
     </td>
     <td class="row-acts">
-      {% if editable and not w.print_done %}
+      {% if form %}{% for f, part in (('print_done', 'print'), ('press_done', 'press')) %}{% for c in form.cols if c.f == f and editable and not w[f] %}
+      <form method="post" action="{{ url_for('work.done', wid=w.id, part=part) }}" class="inline"><button class="btn small" title="오늘 날짜로 {{ c.label }}">{{ c.label }}</button></form>
+      {% endfor %}{% endfor %}
+      {% elif editable and not w.print_done %}
       <form method="post" action="{{ url_for('work.done', wid=w.id, part='print') }}" class="inline"><button class="btn small" title="오늘 날짜로 인쇄 완료">인쇄 완료</button></form>
       {% elif editable and not w.press_done %}
       <form method="post" action="{{ url_for('work.done', wid=w.id, part='press') }}" class="inline"><button class="btn small" title="오늘 날짜로 프레스 완료">프레스 완료</button></form>
@@ -61,7 +70,7 @@
     </td>
   </tr>
   {% else %}
-  <tr><td colspan="11" class="muted">작업이 없습니다.</td></tr>
+  <tr><td colspan="{{ form.cols | length + 3 if form else 11 }}" class="muted">작업이 없습니다.</td></tr>
   {% endfor %}
 </table>
 </div>

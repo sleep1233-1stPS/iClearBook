@@ -1,0 +1,88 @@
+{% extends wl_layout %}
+{% block title %}작업일지 양식 만들기{% endblock %}
+{% macro line(c) %}
+<tr>
+  <td><input name="label" value="{{ c.label }}" maxlength="30" aria-label="열 이름" placeholder="열 이름"><input type="hidden" name="slot" value="{{ c.slot }}"></td>
+  <td><select name="role" aria-label="하는 일">{% for g, items in roles %}<optgroup label="{{ g }}">{% for r, name, hint in items %}<option value="{{ r }}" data-hint="{{ hint }}" {{ 'selected' if r == c.role }}>{{ name }}</option>{% endfor %}</optgroup>{% endfor %}</select></td>
+  <td class="memo-cell hint"></td>
+  <td><button type="button" class="btn small" data-act="up" title="위로">▲</button> <button type="button" class="btn small" data-act="down" title="아래로">▼</button>
+    <button type="button" class="btn small danger" data-act="del" title="이 열 빼기">빼기</button></td>
+</tr>
+{% endmacro %}
+{% block content %}
+{% set wl_tab = 'form' %}
+{% include "_wl_tabs.html" %}
+{% if follows %}
+<div class="panel"><h2>작업일지 양식</h2>
+  <p>작업일지를 서버 PC에서 쓰고 있어, 양식도 <b>서버 PC의 작업일지 설정 › 양식 만들기</b>에서 바꿉니다. 여기에는 작업을 가져올 때 같이 반영됩니다.</p></div>
+{% else %}
+<div class="panel">
+  <h2>작업일지 양식 {% if now %}<span class="badge">새 양식 사용 중</span>{% else %}<span class="badge">원래 작업일지 사용 중</span>{% endif %}</h2>
+  <p>쓰던 엑셀이 없어도 작업일지 표를 처음부터 만들 수 있습니다. 열 이름은 마음대로 적고, <b>하는 일</b>을 고르면 거래명세서까지 그대로 이어집니다.</p>
+  <p>시작할 양식:
+    {% for k, s in starts.items() %}<a class="btn {{ 'primary' if k == start }}" href="{{ url_for('wl.sheet_form', start=k) }}">{{ s[0] }}</a> {% endfor %}
+    {% if saved.cols and start %}<a class="btn" href="{{ url_for('wl.sheet_form') }}">저장된 양식으로</a>{% endif %}</p>
+  <form method="post" class="inline">
+    {% if now %}<button class="btn" name="act" value="off" onclick="return confirm('원래 작업일지로 되돌릴까요? 적어 둔 자료와 만든 양식은 남아 있습니다.')">원래 작업일지로 되돌리기</button>
+    {% elif saved.cols %}<button class="btn" name="act" value="on">만들어 둔 양식 다시 켜기</button>{% endif %}
+  </form>
+</div>
+{% if rows is not none %}
+<form method="post" action="{{ url_for('wl.sheet_form') }}" id="form-edit" class="panel" autocomplete="off">
+  {% if start %}<p class="warn">아직 저장하지 않았습니다. 고친 뒤 [이 양식 쓰기]를 누르세요.{% if now %} 지금 쓰는 양식을 바꾸게 됩니다.{% endif %}</p>{% endif %}
+  <div class="map-scroll"><table class="grid" id="form-cols">
+    <thead><tr><th>열 이름</th><th>하는 일</th><th>거래명세서에서는</th><th></th></tr></thead>
+    <tbody>{% for c in rows %}{{ line(c) }}{% endfor %}</tbody>
+  </table></div>
+  <p><button type="button" class="btn" id="form-add">＋ 열 추가</button>
+    {% for c in saved.gone or [] %}<button type="button" class="btn form-back" data-label="{{ c.label }}" data-role="{{ c.type }}" data-slot="{{ c.f }}" title="뺐지만 적어 둔 자료가 남아 있는 열">↩ {{ c.label }} 다시 넣기</button> {% endfor %}</p>
+  <p><label>단위를 안 적으면 <select name="unit">{% for u in units %}<option {{ 'selected' if u == unit }}>{{ u }}</option>{% endfor %}</select> (으)로 계산</label></p>
+  <h2>미리 보기</h2>
+  <div class="map-scroll"><table class="grid" id="form-preview"><thead><tr></tr></thead><tbody><tr></tr></tbody></table></div>
+  <p class="muted">열을 빼도 이미 적은 자료는 지워지지 않습니다.</p>
+  <button class="btn primary">이 양식 쓰기</button>
+</form>
+<template id="form-line">{{ line({'label': '', 'role': 'text', 'slot': ''}) }}</template>
+<script>
+(function () {
+  const form = document.getElementById('form-edit'), body = document.querySelector('#form-cols tbody');
+  const EX = { work_date: '12/3', client_name: '가나상사', job_name: '현수막', work_qty: '12', item: '9', order_qty: '반팔세트 21벌', unit: '장',
+    press_done: '12/5', print_done: '12/4', date: '12/4', num: '3', writer: '홍길동' };
+  let dirty = {{ 'true' if start else 'false' }}, leaving = false;
+  function paint() {
+    const h = document.querySelector('#form-preview thead tr'), b = document.querySelector('#form-preview tbody tr');
+    h.innerHTML = b.innerHTML = '';
+    [...body.rows].forEach(tr => {
+      const s = tr.querySelector('select');
+      tr.querySelector('.hint').textContent = s.selectedOptions[0].dataset.hint || '명세서에는 안 쓰여요';
+      const th = document.createElement('th'), td = document.createElement('td');
+      th.textContent = tr.querySelector('[name=label]').value || '(이름 없음)'; td.textContent = EX[s.value] || '';
+      h.appendChild(th); b.appendChild(td);
+    });
+  }
+  function add(label, role, slot) {
+    body.appendChild(document.getElementById('form-line').content.cloneNode(true));
+    const tr = body.lastElementChild, i = tr.querySelector('[name=label]');
+    if (role) { i.value = label; tr.querySelector('select').value = role; tr.querySelector('[name=slot]').value = slot; }
+    dirty = true; paint(); i.focus();
+  }
+  body.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const tr = b.closest('tr');
+    if (b.dataset.act === 'up' && tr.previousElementSibling) tr.previousElementSibling.before(tr);
+    else if (b.dataset.act === 'down' && tr.nextElementSibling) tr.nextElementSibling.after(tr);
+    else if (b.dataset.act === 'del') tr.remove();
+    dirty = true; paint();
+  });
+  form.addEventListener('input', () => { dirty = true; paint(); });
+  form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.name === 'label') e.preventDefault(); });
+  document.getElementById('form-add').addEventListener('click', () => add());
+  document.querySelectorAll('.form-back').forEach(b => b.addEventListener('click', () => { add(b.dataset.label, b.dataset.role, b.dataset.slot); b.remove(); }));
+  form.addEventListener('submit', () => { leaving = true; });
+  window.addEventListener('beforeunload', e => { if (dirty && !leaving && document.contains(form) && !{{ 'true' if start else 'false' }}) { e.preventDefault(); e.returnValue = ''; } });
+  paint();
+})();
+</script>
+{% endif %}
+{% endif %}
+{% endblock %}

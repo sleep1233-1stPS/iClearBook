@@ -9,6 +9,8 @@ import re
 
 import openpyxl
 
+from .sheetform import CUSTOM
+
 SHEET_NAME = "생산 작업 이력"
 
 # 머리글(공백·줄바꿈 제거) -> 저장 필드. 같은 머리글이 두 번 나오면 순서대로 배정.
@@ -36,7 +38,7 @@ HEADER_MAP = {
     "특이사항": ["note"],
 }
 
-FIELDS = [f for keys in HEADER_MAP.values() for f in keys] + ["ledger_status"]
+FIELDS = [f for keys in HEADER_MAP.values() for f in keys] + ["ledger_status"] + CUSTOM
 DATE_FIELDS = {"work_date", "print_done", "press_done"}
 
 
@@ -154,8 +156,11 @@ def make_ledger_name(work_date, job_name):
 
 def import_worklog(db, path, source_name=None):
     """작업일지를 DB에 저장하고 (새로 추가, 갱신, 새 거래처) 개수를 돌려준다."""
-    source = source_name or os.path.basename(path)
-    rows = read_worklog(path)
+    return save_rows(db, read_worklog(path), source_name or os.path.basename(path), keep=CUSTOM)
+
+
+def save_rows(db, rows, source, keep=()):
+    """읽은 작업(FIELDS)을 (파일 이름, No.) 기준으로 넣거나 갱신한다. keep = 이미 있는 작업은 그대로 둘 칸."""
     added = updated = new_clients = 0
     for rec in rows:
         client_id = None
@@ -172,10 +177,10 @@ def import_worklog(db, path, source_name=None):
             "SELECT id FROM work_logs WHERE source_file = ? AND source_no = ?",
             (source, rec["source_no"]),
         ).fetchone()
-        values = {**rec, "client_id": client_id, "source_file": source}
+        values = {**{f: rec[f] for f in FIELDS}, "client_id": client_id, "source_file": source}
         cols = list(values)
         if exists:
-            sets = ", ".join(f"{c} = :{c}" for c in cols)
+            sets = ", ".join(f"{c} = :{c}" for c in cols if c not in keep)
             db.execute(f"UPDATE work_logs SET {sets} WHERE id = :id", {**values, "id": exists["id"]})
             updated += 1
         else:
