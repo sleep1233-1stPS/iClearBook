@@ -409,11 +409,43 @@ def import_excel(db, path):
         if db.execute("SELECT 1 FROM work_logs WHERE uid = ?", (uid,)).fetchone() or _same_work(db, rec, program=True):
             skipped += 1  # 이미 있음: 직원이 고친 내용을 덮어쓰지 않는다
             continue
-        v = wlg.apply_aliases(db, {f: rec.get(f) for f in wlg.WORK_FIELDS})
-        v.update(client_id=wlg.client_id_for(db, v["client_name"]), ledger_name=wlg.ledger_name(v["work_date"], v["job_name"]),
-                 sample=0, source_file=wlg.PROGRAM_SOURCE, source_no=wlg.next_no(db), uid=uid,
-                 created_by="엑셀", updated_by="엑셀", updated_at=now)
-        db.execute(f"INSERT INTO work_logs ({', '.join(v)}) VALUES ({', '.join(':' + c for c in v)})", v)
+        _insert_excel(db, rec, uid, now)
+        added += 1
+    db.commit()
+    return added, skipped
+
+
+def _insert_excel(db, rec, uid, now):
+    v = wlg.apply_aliases(db, {f: rec.get(f) for f in wlg.WORK_FIELDS})
+    v.update(client_id=wlg.client_id_for(db, v["client_name"]), ledger_name=wlg.ledger_name(v["work_date"], v["job_name"]),
+             sample=0, source_file=wlg.PROGRAM_SOURCE, source_no=wlg.next_no(db), uid=uid,
+             created_by="엑셀", updated_by="엑셀", updated_at=now)
+    return db.execute(f"INSERT INTO work_logs ({', '.join(v)}) VALUES ({', '.join(':' + c for c in v)})", v).lastrowid
+
+
+def add_rows(db, works):
+    """열을 맞춰 읽은 다른 양식 엑셀(excel_map) → 서버 작업일지. (새로 넣은 건수, 이미 있어 건너뛴 건수)
+    일자·업체·작업명·발주량이 같은 줄이 파일에 여러 개면(발주량 열이 없는 양식 등) 개수대로 다 넣는다."""
+    added = skipped = 0
+    now = dt.datetime.now().isoformat(timespec="milliseconds")
+    seen, used = {}, set()
+    for rec in works:
+        base = excel_uid(rec)
+        n = seen[base] = seen.get(base, 0) + 1
+        uid = base if n == 1 else f"{base}-{n}"
+        have = db.execute("SELECT id FROM work_logs WHERE uid = ?", (uid,)).fetchone()
+        if have is None:
+            now_rec = wlg.apply_aliases(db, dict(rec))
+            have = next((r for r in db.execute(
+                "SELECT id, order_qty FROM work_logs WHERE source_file = ? AND work_date IS ? AND client_name IS ? "
+                "AND job_name IS ? AND COALESCE(uid, '') NOT LIKE ? ORDER BY id",
+                (wlg.PROGRAM_SOURCE, rec["work_date"], now_rec["client_name"], rec["job_name"], base + "%")).fetchall()
+                if r["id"] not in used and _norm(r["order_qty"]) == _norm(rec["order_qty"])), None)
+        if have is not None:
+            used.add(have["id"])
+            skipped += 1
+            continue
+        used.add(_insert_excel(db, rec, uid, now))
         added += 1
     db.commit()
     return added, skipped

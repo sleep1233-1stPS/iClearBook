@@ -13,11 +13,13 @@ from . import docs
 from . import bank as bank_mod
 from . import ledger, mailer, pdf
 from . import presets as pst
+from . import excel_map
 from . import pricegrid as grid
 from . import slip_paste
 from . import statements as stm
+from . import worklog
 from .db import close_db, get_db, get_settings, save_settings
-from .importer import ImportError_, import_worklog
+from .importer import import_worklog, save_rows
 
 bp = Blueprint("main", __name__)
 
@@ -872,29 +874,29 @@ def works():
 
 @bp.route("/works/import", methods=["GET", "POST"])
 def works_import():
-    if request.method == "POST":
-        file = request.files.get("file")
-        if not file or not file.filename:
-            flash("엑셀 파일을 골라 주세요.", "error")
-            return redirect(url_for("main.works_import"))
-        if not file.filename.lower().endswith((".xlsx", ".xlsm")):
-            flash(".xlsx 형식의 작업일지만 불러올 수 있습니다.", "error")
-            return redirect(url_for("main.works_import"))
-        fd, tmp = tempfile.mkstemp(suffix=".xlsx")
-        os.close(fd)
-        try:
-            file.save(tmp)
-            result = import_worklog(get_db(), tmp, source_name=os.path.basename(file.filename))
-        except ImportError_ as exc:
-            flash(str(exc), "error")
-            return redirect(url_for("main.works_import"))
-        finally:
-            os.remove(tmp)
+    def done(result):
         flash(
             f"{result['rows']}건을 읽었습니다. 새로 추가 {result['added']}건, 갱신 {result['updated']}건, "
             f"새 거래처 {result['new_clients']}곳."
         )
         return redirect(url_for("main.works"))
+
+    if request.args.get("f"):  # 다른 양식: 열 맞추기
+        def save(works, source, keep):
+            db = get_db()
+            works = [worklog.apply_aliases(db, w) for w in works]
+            return done(save_rows(db, excel_map.number_rows(db, works, source), source, keep))
+        return excel_map.page(request.args["f"], "main.works_import", save)
+    if request.method == "POST":
+        file = request.files.get("file")
+        if not file or not file.filename:
+            flash("엑셀 파일을 골라 주세요.", "error")
+            return redirect(url_for("main.works_import"))
+        if not file.filename.lower().endswith((".xlsx", ".xlsm", ".xls")):
+            flash("엑셀 파일(.xlsx, .xlsm, .xls)만 불러올 수 있습니다.", "error")
+            return redirect(url_for("main.works_import"))
+        name = os.path.basename(file.filename)
+        return excel_map.receive(file, "main.works_import", lambda tmp: done(import_worklog(get_db(), tmp, source_name=name)))
     return render_template("import.html")
 
 

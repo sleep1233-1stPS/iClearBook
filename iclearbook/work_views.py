@@ -1144,26 +1144,23 @@ def folder():
 @admin.route("/excel", methods=["GET", "POST"])
 def excel():
     """서버 PC: 엑셀 작업일지(예: 이번 달 것)를 불러와 직원들이 이어서 쓰게 한다."""
-    from . import wlsync
-    from .importer import ImportError_
+    from . import excel_map, wlsync
     db = get_db()
+
+    def done(result):
+        added, skipped = result
+        flash(f"불러왔습니다: 새 작업 {added}건" + (f", 이미 있어 건너뜀 {skipped}건" if skipped else ""))
+        return redirect(url_for("wl.excel"))
+
+    if request.args.get("f"):  # 다른 양식: 열 맞추기
+        return excel_map.page(request.args["f"], "wl.excel", lambda works, *_: done(wlsync.add_rows(db, works)),
+                              server=True, **_badge_counts(db))
     if request.method == "POST":
         f = request.files.get("file")
         if not f or not f.filename:
             flash("엑셀 파일을 골라 주세요.", "error")
             return redirect(url_for("wl.excel"))
-        import tempfile
-        fd, tmp = tempfile.mkstemp(suffix=os.path.splitext(f.filename)[1] or ".xlsx")
-        os.close(fd)
-        try:
-            f.save(tmp)
-            added, skipped = wlsync.import_excel(db, tmp)
-            flash(f"불러왔습니다: 새 작업 {added}건" + (f", 이미 있어 건너뜀 {skipped}건" if skipped else ""))
-        except (ImportError_, ValueError, KeyError) as exc:
-            flash(f"불러오지 못했습니다: {exc}", "error")
-        finally:
-            os.remove(tmp)
-        return redirect(url_for("wl.excel"))
+        return excel_map.receive(f, "wl.excel", lambda tmp: done(wlsync.import_excel(db, tmp)))
     return render_template("wl_excel.html", **_badge_counts(db))
 
 

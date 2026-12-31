@@ -827,3 +827,9 @@ table.cf-head td.lst.cur::after { display: none !important; }
 .slip-lines .row-btns { white-space: nowrap; } .slip-lines .ins { margin-right: 4px; }
 .slip-lines tr[data-guess] td { background: #f3f4f6; } .slip-lines tr[data-guess] input { color: #6b7280; border-style: dashed; }
 .paste-note li.done { opacity: .45; text-decoration: line-through; }
+
+/* 엑셀 열 맞추기 */
+.map-scroll { overflow-x: auto; }
+#map-cols tr.map-off td { color: #8a94a3; }
+#map-form label { margin-right: 16px; }
+#map-form select[name=header] { max-width: 460px; }
