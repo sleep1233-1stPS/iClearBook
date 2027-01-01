@@ -101,33 +101,43 @@ $pattern = '^[A-Za-z0-9]+\.(crx)?' + [regex]::Escape($name) + '(\.|$)'
 $sh = New-Object -ComObject WScript.Shell
 $dirs = @([Environment]::GetFolderPath('Desktop'),
           (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned'))
+$note = 'window not found: ' + $name
 for ($i = 0; $i -lt $Wait; $i++) {
   Start-Sleep -Seconds 1
   $id = @([ICB.Taskbar]::WindowIds() | Where-Object { ($_ -replace '[^A-Za-z0-9.]', '') -match $pattern })[0]
   if (-not $id) { continue }
   $done = 0
   $failed = 0
+  $note = 'window ' + $id + ': no matching shortcut'
   foreach ($d in $dirs) {
     if (-not (Test-Path -LiteralPath $d)) { continue }
     $deep = $d -like '*User Pinned'
     foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter *.lnk -Recurse:$deep)) {
       if (-not $f) { continue }
+      # other programs' shortcuts may be unreadable: skip them
       try {
         $l = $sh.CreateShortcut($f.FullName)
         $a = $l.TargetPath + ' ' + $l.Arguments
+      } catch { continue }
+      try {
         if ($a.IndexOf($Match, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
         if ($Need -and -not $a.Contains($Need)) { continue }
         if ($NotMatch -and $a.Contains($NotMatch)) { continue }
         [ICB.Taskbar]::SetLink($f.FullName, $id)
         $done++
-      } catch { $failed++ }
+      } catch {
+        $failed++
+        $note = 'window ' + $id + ': ' + $f.Name + ': ' + $_
+      }
     }
   }
   if ($done -gt 0 -and $failed -eq 0) {
     if ($Mark) { [IO.File]::WriteAllText($Mark, $Key + "`r`n") }
+    $note = ''
     break
   }
 }
+if ($Mark -and $note) { [IO.File]::WriteAllText($Mark + '.log', $note) }
 } catch {
   # only cosmetic: never disturb the user
   if ($Mark) { try { [IO.File]::WriteAllText($Mark + '.log', [string]$_) } catch { } }
