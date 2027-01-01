@@ -876,17 +876,13 @@ _ICON_LINES = [
 
 
 _TASKBAR_LINES = [
-    # 작업 표시줄에 고정한 아이콘과 열린 창을 한 아이콘으로 묶는다: 창이 뜬 뒤 그 창의 앱 ID 를 바로가기에 적는다.
-    # 한 번 되면 taskbar.txt 에 브라우저·주소를 적어 두고, 그게 바뀔 때만 다시 한다. 뒤에서 조용히 돈다(/b)
+    # 작업 표시줄에 고정한 아이콘과 열린 창을 한 아이콘으로 묶는다: 창이 뜬 뒤 그 창의 앱 ID 를 바로가기에 적고,
+    # 창에는 '고정하면 이 바로가기로 켜기' 정보를 적는다. 창을 닫으면 없어지므로 켤 때마다 뒤에서 조용히(/b) 한다
     'if not defined B goto taskbar_done',
-    'set "TK=1#%B%#%URL%"',
-    'set "TO="',
-    'if exist "%D%\\taskbar.txt" set /p TO=<"%D%\\taskbar.txt"',
-    'if "%TO%"=="%TK%" goto taskbar_done',
     'start "" /b powershell -NoProfile -STA -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command "'
     '(New-Object Net.WebClient).DownloadFile(\'%S%/static/taskbar.ps1\',\'%D%\\taskbar.ps1\');'
     ' & \'%D%\\taskbar.ps1\' -Url \'%URL%\' -Match \'iClearBook\\start.vbs\''
-    ' -Mark \'%D%\\taskbar.txt\' -Key \'%TK%\'" >nul 2>nul',
+    ' -Log \'%D%\\taskbar.log\'" >nul 2>nul',
     ':taskbar_done',
 ]
 

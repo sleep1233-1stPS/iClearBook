@@ -138,32 +138,31 @@ def make_desktop_shortcut(kind):
 
 def link_taskbar(kind, url):
     """작업 표시줄에 고정한 아이콘과 거기서 열린 창이 한 아이콘으로 묶이게 한다 (윈도우, 크롬·엣지 단독 창일 때).
-    창이 뜬 뒤 그 창의 앱 ID 를 읽어 바로가기에 적는다(static/taskbar.ps1). 한 번 되면 브라우저·주소가 바뀔 때만 다시 한다."""
+    창이 뜬 뒤 그 창의 앱 ID 를 바로가기에 적고, 창에는 '고정하면 이 바로가기로 켜기' 정보를 적는다(static/taskbar.ps1).
+    창에 적은 것은 창을 닫으면 없어지므로 켤 때마다 한다. 결과는 data/taskbar_<kind>.log."""
     key = browser.load()
     if os.name != "nt" or key not in ("chrome", "edge"):
         return
     import subprocess
-    mark = os.path.join(ROOT, "data", f"taskbar_{kind}.txt")
-    want = f"{SHORTCUT_VERSION}#{key}#{url}"
+    log = os.path.join(ROOT, "data", f"taskbar_{kind}.log")
     try:
-        with open(mark, encoding="utf-8", errors="replace") as f:
-            if f.read().strip() == want:
-                return
-    except OSError:
-        pass
-    try:
-        subprocess.Popen(taskbar_args(kind, url, mark, want), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        subprocess.Popen(taskbar_args(kind, url, log), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except OSError as exc:
         print(f"  [작업 표시줄 아이콘 묶기 실패] {exc}")
 
 
-def taskbar_args(kind, url, mark, key):
+def open_linked(kind, url):
+    browser.open_url(url)
+    link_taskbar(kind, url)
+
+
+def taskbar_args(kind, url, log):
     """이 프로그램 폴더의 run.py 를 켜는 바로가기만 고친다 (서버용은 --worklog 가 붙은 것, 관리자용은 안 붙은 것)."""
     runpy = os.path.join(ROOT, "run.py")
     args = ["powershell", "-NoProfile", "-STA", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", os.path.join(ROOT, "iclearbook", "static", "taskbar.ps1"),
-            "-Url", url, "-Mark", mark, "-Key", key]
+            "-Url", url, "-Log", log]
     if kind == "worklog":
         return args + ["-Match", runpy, "-Need", "--worklog"]
     return args + ["-Match", runpy, "-NotMatch", "--worklog"]
@@ -433,7 +432,7 @@ def start_tray(kind, url, db_path=None, staff_url=""):
             if closewatch.message_box_yes("작업일지 서버를 끌까요?\n끄면 직원 PC에서 작업일지를 쓸 수 없습니다.",
                                           "iClearBook 작업일지 서버"):
                 tray.exit_now(0)
-        items = [("작업일지 설정 열기", lambda: browser.open_url(url)),
+        items = [("작업일지 설정 열기", lambda: open_linked(kind, url)),
                  ("작업일지 화면 열기", lambda: browser.open_url(url.replace("/works/setup/", "/work/")))]
         items += [None, ("서버 끄기", stop)]
         tip = "iClearBook 작업일지 서버 (켜짐)" + (f"\n직원 PC 주소 {staff_url}" if staff_url else "")
@@ -444,7 +443,7 @@ def start_tray(kind, url, db_path=None, staff_url=""):
                 backup_quietly(db_path, label="")
                 tray.exit_now(0)
         tray.start("iClearBook", "iClearBook (켜짐)", os.path.join(icons, "admin.ico"),
-                   [("iClearBook 열기", lambda: browser.open_url(url)), None, ("종료 (백업 후)", stop)])
+                   [("iClearBook 열기", lambda: open_linked(kind, url)), None, ("종료 (백업 후)", stop)])
 
 
 def serve(app, host, port):
