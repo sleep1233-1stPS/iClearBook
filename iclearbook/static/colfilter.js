@@ -1,6 +1,7 @@
 /* 열마다 필터 (엑셀 자동 필터처럼, 사용자 요청 2026-12-22). 표로 입력·택배 이력·거래처 연락처가 같이 쓴다.
-   ICBColFilter({ ths: () => 열 이름 칸들, key: ci => 열 이름(f), values: ci => [원래 값…], label: (ci, v) => 보이는 글자, onChange, after: 도구줄에서 '필터 풀기' 넣을 자리 })
-   → { match(get) : get(열 이름 f) 가 각 열 값을 돌려줄 때 모든 열 필터를 통과하는지, active(), clear() }
+   ICBColFilter({ ths: () => 열 이름 칸들, key: ci => 열 이름(f), values: (ci, all) => [원래 값…], label: (ci, v) => 보이는 글자, onChange, after: 도구줄에서 '필터 풀기' 넣을 자리 })
+   values 는 엑셀처럼 찾기·업체·다른 열 필터에 걸러지고 남은 줄의 값만 준다(자기 열 필터는 빼고). all 이면 모든 줄의 값
+   → { match(get, except) : get(열 이름 f) 가 각 열 값을 돌려줄 때 (except 열은 빼고) 모든 열 필터를 통과하는지, active(), clear() }
    걸러도 화면에서 가리기만 한다(저장된 줄·다른 PC 화면은 그대로). 크롬·엣지 109 에서 되는 문법만 씀. */
 (function () {
   const norm = v => String(v == null ? '' : v).trim();
@@ -89,7 +90,11 @@
       });
       pop.querySelector('.cf-ok').addEventListener('click', () => {
         const on = [...list.querySelectorAll('input')].filter(c => c.checked).map(c => c.value);
-        if (on.length === keys.length) delete filters[o.key(ci)]; else filters[o.key(ci)] = new Set(on);
+        if (!cur) { if (on.length < keys.length) filters[o.key(ci)] = new Set(on); }
+        else {  // 찾기·다른 열 필터 때문에 목록에 안 나온 값은 전에 고른 그대로 둔다
+          const next = new Set([...cur].filter(k => !counts.has(k)).concat(on));
+          if (o.values(ci, true).every(v => next.has(norm(v)))) delete filters[o.key(ci)]; else filters[o.key(ci)] = next;
+        }
         close(); paintBtns(); o.onChange();
       });
       pop.querySelector('.cf-off').addEventListener('click', () => { delete filters[o.key(ci)]; close(); paintBtns(); o.onChange(); });
@@ -122,8 +127,8 @@
     }, true);
     window.addEventListener('resize', close);
     const api = {
-      match(get) {
-        for (const k in filters) if (!filters[k].has(norm(get(k)))) return false;
+      match(get, except) {
+        for (const k in filters) if (k !== except && !filters[k].has(norm(get(k)))) return false;
         return true;
       },
       active() { return Object.keys(filters).length > 0; },

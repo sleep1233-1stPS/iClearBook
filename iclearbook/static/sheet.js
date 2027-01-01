@@ -1223,13 +1223,18 @@
     fClient.value = cur;
   }
   let colF = null;  // 열마다 필터 (colfilter.js)
-  function applyFilter() {
+  // 업체·찾기·열 필터를 모두 통과하는 줄인지 (except = 빼고 볼 열 필터)
+  function passer(except) {
     const c = fClient.value, q = norm(fQ.value), cf = colF && colF.active();
+    return r => (!c || r.vals.client_name === c) && (!q || EDIT.some(f => norm(String(r.vals[f] || '')).includes(q)))
+      && (!cf || colF.match(f => r.vals[f], except));
+  }
+  function applyFilter() {
+    const c = fClient.value, q = norm(fQ.value), cf = colF && colF.active(), pass = passer();
     let shown = 0;
     rows.forEach(r => {
       const isNew = !r.id;  // 새로 쓰는 줄은 늘 보인다
-      const ok = isNew || ((!c || r.vals.client_name === c) && (!q || EDIT.some(f => norm(String(r.vals[f] || '')).includes(q)))
-        && (!cf || colF.match(f => r.vals[f])));
+      const ok = isNew || pass(r);
       r.tr.style.display = ok ? '' : 'none';
       if (ok && r.id) shown++;
     });
@@ -1242,7 +1247,7 @@
   }
   if (window.ICBColFilter) colF = window.ICBColFilter({
     ths: () => LABELS, key: ci => COLS[ci].f, after: fQ, onChange: applyFilter,
-    values: ci => rows.filter(r => r.id).map(r => r.vals[COLS[ci].f]),
+    values: (ci, all) => { const f = COLS[ci].f, pass = passer(f); return rows.filter(r => r.id && (all || pass(r))).map(r => r.vals[f]); },
     label: (ci, v) => shown(ci, v),
   });
   fClient.addEventListener('change', applyFilter);
