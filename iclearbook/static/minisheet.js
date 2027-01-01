@@ -821,12 +821,16 @@
 
   // ---------- 찾기 ----------
   let colF = null;  // 열마다 필터 (colfilter.js, 표로 입력과 같음)
-  function applyFilter() {
+  // 찾기·열 필터를 모두 통과하는 줄인지 (except = 빼고 볼 열 필터)
+  function passer(except) {
     const q = qBox.value.trim().toLowerCase(), cf = colF && colF.active();
+    return r => (!q || EDIT.some(f => String(r.vals[f]).toLowerCase().includes(q))) && (!cf || colF.match(f => r.vals[f], except));
+  }
+  function applyFilter() {
+    const pass = passer();
     rows.forEach(r => {
       const keep = !r.id || isBlank(r);  // 새로 쓰는 줄은 늘 보인다
-      r.tr.style.display = keep || ((!q || EDIT.some(f => String(r.vals[f]).toLowerCase().includes(q)))
-        && (!cf || colF.match(f => r.vals[f]))) ? '' : 'none';
+      r.tr.style.display = keep || pass(r) ? '' : 'none';
     });
     renumber(); paint();
   }
@@ -870,7 +874,7 @@
   head(); render(M.rows);
   if (window.ICBColFilter) colF = window.ICBColFilter({
     ths: () => thead.querySelector('tr.labels').cells, key: ci => COLS[ci].f, after: qBox, onChange: applyFilter,
-    values: ci => rows.filter(r => r.id).map(r => r.vals[COLS[ci].f]),
+    values: (ci, all) => { const f = COLS[ci].f, pass = passer(f); return rows.filter(r => r.id && (all || pass(r))).map(r => r.vals[f]); },
     label: (ci, v) => shown(ci, v),
   });
   // 처음: 첫 빈 줄을 화면 가운데쯤에 (위엔 최근 것, 아래엔 빈 줄)
