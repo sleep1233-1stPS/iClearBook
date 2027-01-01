@@ -1,8 +1,12 @@
 # iClearBook: make the taskbar treat our shortcut and its browser window as one button.
-# Windows groups a pinned shortcut with a window only when both have the same AppUserModelID.
-# Chrome/Edge give every --app window its own ID, so read it from the open window and write it
-# into our shortcuts (desktop + already pinned). ASCII only, PowerShell 2.0 / Windows 7 OK.
-param([string]$Url, [string]$Match, [string]$Need = '', [string]$NotMatch = '', [string]$Mark = '', [string]$Key = '', [int]$Wait = 40)
+# 1) Windows groups a pinned shortcut with a window only when both have the same AppUserModelID.
+#    Chrome/Edge give every --app window its own ID, so read it from the open window and write it
+#    into our shortcuts (desktop + already pinned).
+# 2) When the user pins the open window itself, Windows pins what the window's Relaunch* properties
+#    say, or the plain browser if there are none. Write our shortcut's command, icon and name there.
+#    These live only as long as the window, so this runs at every start.
+# ASCII only, PowerShell 2.0 / Windows 7 OK.
+param([string]$Url, [string]$Match, [string]$Need = '', [string]$NotMatch = '', [string]$Log = '', [int]$Wait = 40)
 $ErrorActionPreference = 'Stop'
 try {
 Add-Type -TypeDefinition @'
@@ -39,15 +43,15 @@ namespace ICB {
     [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore ps);
     [DllImport("ole32.dll")] static extern int PropVariantClear(ref PVar v);
 
-    static PKey IdKey() {
+    static PKey Key(uint pid) {  // System.AppUserModel.*: 2 RelaunchCommand, 3 RelaunchIcon, 4 RelaunchName, 5 ID
       PKey k = new PKey();
       k.fmt = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
-      k.pid = 5;
+      k.pid = pid;
       return k;
     }
 
-    static string Read(IPropertyStore ps) {
-      PKey k = IdKey();
+    static string Read(IPropertyStore ps, uint pid) {
+      PKey k = Key(pid);
       PVar v;
       ps.GetValue(ref k, out v);
       string s = v.vt == 31 ? Marshal.PtrToStringUni(v.p) : "";
@@ -55,23 +59,52 @@ namespace ICB {
       return s == null ? "" : s;
     }
 
-    public static string[] WindowIds() {
-      List<string> ids = new List<string>();
+    static void Write(IPropertyStore ps, uint pid, string text) {
+      PKey k = Key(pid);
+      PVar v = new PVar();
+      v.vt = 31;
+      v.p = Marshal.StringToCoTaskMemUni(text);
+      try { ps.SetValue(ref k, ref v); } finally { PropVariantClear(ref v); }
+    }
+
+    static IPropertyStore Store(IntPtr h) {
+      Guid iid = typeof(IPropertyStore).GUID;
+      IPropertyStore ps;
+      return SHGetPropertyStoreForWindow(h, ref iid, out ps) == 0 ? ps : null;
+    }
+
+    public static KeyValuePair<IntPtr, string>[] Windows() {
+      List<KeyValuePair<IntPtr, string>> found = new List<KeyValuePair<IntPtr, string>>();
       EnumWindows(delegate(IntPtr h, IntPtr l) {
         try {
           StringBuilder c = new StringBuilder(64);
           GetClassName(h, c, 64);
           if (!IsWindowVisible(h) || !c.ToString().StartsWith("Chrome_WidgetWin")) return true;
-          Guid iid = typeof(IPropertyStore).GUID;
-          IPropertyStore ps;
-          if (SHGetPropertyStoreForWindow(h, ref iid, out ps) != 0) return true;
-          string s = Read(ps);
+          IPropertyStore ps = Store(h);
+          if (ps == null) return true;
+          string s = Read(ps, 5);
           Marshal.ReleaseComObject(ps);
-          if (s != "") ids.Add(s);
+          if (s != "") found.Add(new KeyValuePair<IntPtr, string>(h, s));
         } catch (Exception) { }
         return true;
       }, IntPtr.Zero);
-      return ids.ToArray();
+      return found.ToArray();
+    }
+
+    // returns the command read back from the window
+    public static string SetWindow(IntPtr h, string id, string cmd, string icon, string name) {
+      IPropertyStore ps = Store(h);
+      if (ps == null) return "";
+      try {
+        if (Read(ps, 2) != cmd) {
+          Write(ps, 2, cmd);
+          Write(ps, 4, name);
+          if (icon != "") Write(ps, 3, icon);
+          Write(ps, 5, id);  // same ID again, last: the taskbar re-reads the rest when the ID is set
+          ps.Commit();
+        }
+        return Read(ps, 2);
+      } finally { Marshal.ReleaseComObject(ps); }
     }
 
     public static void SetLink(string path, string id) {
@@ -80,12 +113,8 @@ namespace ICB {
         IPersistFile file = (IPersistFile)link;
         file.Load(path, 2);
         IPropertyStore ps = (IPropertyStore)link;
-        if (Read(ps) == id) return;
-        PKey k = IdKey();
-        PVar v = new PVar();
-        v.vt = 31;
-        v.p = Marshal.StringToCoTaskMemUni(id);
-        try { ps.SetValue(ref k, ref v); } finally { PropVariantClear(ref v); }
+        if (Read(ps, 5) == id) return;
+        Write(ps, 5, id);
         ps.Commit();
         file.Save(path, true);
       } finally { Marshal.ReleaseComObject(link); }
@@ -102,13 +131,16 @@ $sh = New-Object -ComObject WScript.Shell
 $dirs = @([Environment]::GetFolderPath('Desktop'),
           (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned'))
 $note = 'window not found: ' + $name
+$first = -1
 for ($i = 0; $i -lt $Wait; $i++) {
   Start-Sleep -Seconds 1
-  $id = @([ICB.Taskbar]::WindowIds() | Where-Object { ($_ -replace '[^A-Za-z0-9.]', '') -match $pattern })[0]
-  if (-not $id) { continue }
-  $done = 0
-  $failed = 0
-  $note = 'window ' + $id + ': no matching shortcut'
+  # an older window may already be open: keep looking a little longer for the one just started
+  if ($first -ge 0 -and $i -gt $first + 10) { break }
+  $wins = @([ICB.Taskbar]::Windows() | Where-Object { ($_.Value -replace '[^A-Za-z0-9.]', '') -match $pattern })
+  if ($wins.Count -eq 0) { continue }
+  $id = $wins[0].Value
+  $link = $null
+  $failed = $false
   foreach ($d in $dirs) {
     if (-not (Test-Path -LiteralPath $d)) { continue }
     $deep = $d -like '*User Pinned'
@@ -119,26 +151,31 @@ for ($i = 0; $i -lt $Wait; $i++) {
         $l = $sh.CreateShortcut($f.FullName)
         $a = $l.TargetPath + ' ' + $l.Arguments
       } catch { continue }
-      try {
-        if ($a.IndexOf($Match, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
-        if ($Need -and -not $a.Contains($Need)) { continue }
-        if ($NotMatch -and $a.Contains($NotMatch)) { continue }
-        [ICB.Taskbar]::SetLink($f.FullName, $id)
-        $done++
-      } catch {
-        $failed++
+      if ($a.IndexOf($Match, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+      if ($Need -and -not $a.Contains($Need)) { continue }
+      if ($NotMatch -and $a.Contains($NotMatch)) { continue }
+      if (-not $link) { $link = $l; $title = $f.BaseName }
+      try { [ICB.Taskbar]::SetLink($f.FullName, $id) } catch {
+        $failed = $true
         $note = 'window ' + $id + ': ' + $f.Name + ': ' + $_
       }
     }
   }
-  if ($done -gt 0 -and $failed -eq 0) {
-    if ($Mark) { [IO.File]::WriteAllText($Mark, $Key + "`r`n") }
-    $note = ''
-    break
+  if (-not $link) { $note = 'window ' + $id + ': no matching shortcut'; continue }
+  $cmd = '"' + $link.TargetPath + '" ' + $link.Arguments
+  $icon = [Environment]::ExpandEnvironmentVariables($link.IconLocation)
+  foreach ($w in $wins) {
+    if ([ICB.Taskbar]::SetWindow($w.Key, $w.Value, $cmd, $icon, $title) -ne $cmd) {
+      $failed = $true
+      $note = 'window ' + $id + ': relaunch command not kept'
+    }
+  }
+  if (-not $failed) {
+    $note = 'ok ' + $id
+    if ($first -lt 0) { $first = $i }
   }
 }
-if ($Mark -and $note) { [IO.File]::WriteAllText($Mark + '.log', $note) }
 } catch {
-  # only cosmetic: never disturb the user
-  if ($Mark) { try { [IO.File]::WriteAllText($Mark + '.log', [string]$_) } catch { } }
+  $note = [string]$_  # only cosmetic: never disturb the user
 }
+if ($Log) { try { [IO.File]::WriteAllText($Log, $note) } catch { } }
