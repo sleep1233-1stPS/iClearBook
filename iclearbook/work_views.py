@@ -875,6 +875,22 @@ _ICON_LINES = [
 ]
 
 
+_TASKBAR_LINES = [
+    # 작업 표시줄에 고정한 아이콘과 열린 창을 한 아이콘으로 묶는다: 창이 뜬 뒤 그 창의 앱 ID 를 바로가기에 적는다.
+    # 한 번 되면 taskbar.txt 에 브라우저·주소를 적어 두고, 그게 바뀔 때만 다시 한다. 뒤에서 조용히 돈다(/b)
+    'if not defined B goto taskbar_done',
+    'set "TK=1#%B%#%URL%"',
+    'set "TO="',
+    'if exist "%D%\\taskbar.txt" set /p TO=<"%D%\\taskbar.txt"',
+    'if "%TO%"=="%TK%" goto taskbar_done',
+    'start "" /b powershell -NoProfile -STA -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command "'
+    '(New-Object Net.WebClient).DownloadFile(\'%S%/static/taskbar.ps1\',\'%D%\\taskbar.ps1\');'
+    ' & \'%D%\\taskbar.ps1\' -Url \'%URL%\' -Match \'iClearBook\\start.vbs\''
+    ' -Mark \'%D%\\taskbar.txt\' -Key \'%TK%\'" >nul 2>nul',
+    ':taskbar_done',
+]
+
+
 def _launcher_run(url):
     return "\r\n".join([
         "@echo off",
@@ -891,6 +907,7 @@ def _launcher_run(url):
         *_OPENER_LINES,
         *_ICON_LINES,
         'if defined B (start "" "%B%" --app=%URL% --window-size=1400,900) else (start "" "%URL%")',
+        *_TASKBAR_LINES,
         "",
     ])
 

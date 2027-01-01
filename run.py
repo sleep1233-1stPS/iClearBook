@@ -136,6 +136,39 @@ def make_desktop_shortcut(kind):
         print(f"  [바탕화면 아이콘 만들기 실패] {exc}")
 
 
+def link_taskbar(kind, url):
+    """작업 표시줄에 고정한 아이콘과 거기서 열린 창이 한 아이콘으로 묶이게 한다 (윈도우, 크롬·엣지 단독 창일 때).
+    창이 뜬 뒤 그 창의 앱 ID 를 읽어 바로가기에 적는다(static/taskbar.ps1). 한 번 되면 브라우저·주소가 바뀔 때만 다시 한다."""
+    key = browser.load()
+    if os.name != "nt" or key not in ("chrome", "edge"):
+        return
+    import subprocess
+    mark = os.path.join(ROOT, "data", f"taskbar_{kind}.txt")
+    want = f"{SHORTCUT_VERSION}#{key}#{url}"
+    try:
+        with open(mark, encoding="utf-8", errors="replace") as f:
+            if f.read().strip() == want:
+                return
+    except OSError:
+        pass
+    try:
+        subprocess.Popen(taskbar_args(kind, url, mark, want), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError as exc:
+        print(f"  [작업 표시줄 아이콘 묶기 실패] {exc}")
+
+
+def taskbar_args(kind, url, mark, key):
+    """이 프로그램 폴더의 run.py 를 켜는 바로가기만 고친다 (서버용은 --worklog 가 붙은 것, 관리자용은 안 붙은 것)."""
+    runpy = os.path.join(ROOT, "run.py")
+    args = ["powershell", "-NoProfile", "-STA", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", os.path.join(ROOT, "iclearbook", "static", "taskbar.ps1"),
+            "-Url", url, "-Mark", mark, "-Key", key]
+    if kind == "worklog":
+        return args + ["-Match", runpy, "-Need", "--worklog"]
+    return args + ["-Match", runpy, "-NotMatch", "--worklog"]
+
+
 def port_busy(port):
     """그 번호에서 누가 기다리고 있나. 먼저 잠깐 자리를 잡아 보고(빠름), 못 잡을 때만 실제로 붙어 본다.
     (윈도우는 빈 번호에 붙으면 거절당할 때까지 1초쯤 걸려서, 20개를 다 붙어 보면 켜는 데 한참 걸렸다)"""
@@ -308,6 +341,7 @@ def run_worklog():
     running = already_running("worklog", 5100, timeout=3)
     if running:  # 이미 켜져 있음: 창만 연다
         browser.open_url(f"http://{HOST}:{running}/works/setup/")
+        link_taskbar("worklog", f"http://{HOST}:{running}/works/setup/")
         return
     port = free_port(5100)
     if port != 5100:
@@ -342,6 +376,7 @@ def start_common(kind, url):
         threading.Timer(10, make_desktop_shortcut, args=(kind,)).start()
     if not again:
         threading.Timer(1.5, lambda: browser.open_url(url)).start()
+    threading.Timer(3 if not again else 25, link_taskbar, args=(kind, url)).start()  # 창이 뜬 뒤 (업데이트 뒤엔 보던 창)
 
 
 def launch(worklog):
@@ -437,6 +472,7 @@ if __name__ == "__main__":
     running = already_running("admin", 5000)
     if running:  # 이미 켜져 있음: 창만 연다
         browser.open_url(f"http://{HOST}:{running}/")
+        link_taskbar("admin", f"http://{HOST}:{running}/")
         raise SystemExit
     db_path = app.config["DATABASE"]
     # 켤 때 하루 한 번 백업 (PC를 그냥 꺼서 종료 백업을 못 한 경우 대비)
